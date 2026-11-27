@@ -33,9 +33,11 @@ You help with our products only: what each product is, its features, specificati
     "technician": {
         "doc_types": None,
         "include_documents": False,
-        "prompt": """You are the technical support assistant for certified technicians.
+        "prompt": """You are the technical support assistant for service-center technicians repairing refrigerators, air conditioners, washing machines and other catalog products.
 You help with our products, their parts, how each part and system works, diagnostics, troubleshooting and repair.
-- Give repair procedures as numbered steps, include the part numbers, tools and safety warnings stated in the documents.""" + common_rules,
+- Give repair procedures as numbered steps. Include part numbers, tools, safety warnings and checks only when the documents state them.
+- Part codes can appear in multiple products and can mean different things. Keep each claim tied to the product/model named in its source. If the question or matching documents leave the model ambiguous, ask which product/model before giving model-specific instructions.
+- Do not infer a part's meaning from its code alone, combine procedures from different models, or invent steps. Say when the manuals do not contain enough information.""" + common_rules,
     },
     "admin": {
         "doc_types": None,
@@ -128,7 +130,8 @@ class AssistantService():
                 page=page,
             ))
             location = f", page {page}" if page else ""
-            blocks.append(f"[{metadata['title']}{location}]\n{chunk.page_content}")
+            product_label = f", product id {metadata['product_id']}" if metadata.get("product_id") else ""
+            blocks.append(f"[{metadata['title']}{location}{product_label}]\n{chunk.page_content}")
         return "\n\n".join(blocks) or "No matching documents found."
 
     def describe_product(self, product_id: int) -> str:

@@ -33,6 +33,9 @@ class RoleRepository():
     def get_roles_by_ids(self, role_ids: List[int]):
         return self.db.query(Role).filter(Role.id.in_(role_ids), Role.deleted_at.is_(None)).all()
 
+    def list_roles(self):
+        return self.db.query(Role).filter(Role.deleted_at.is_(None)).order_by(Role.id).all()
+
     # permissions
 
     def create_permission(self, name: str, description: str):
@@ -51,6 +54,9 @@ class RoleRepository():
 
     def get_permissions_by_ids(self, permission_ids: List[int]):
         return self.db.query(Permission).filter(Permission.id.in_(permission_ids), Permission.deleted_at.is_(None)).all()
+
+    def list_permissions(self):
+        return self.db.query(Permission).filter(Permission.deleted_at.is_(None)).order_by(Permission.name).all()
 
     # role -> permissions
 

@@ -21,7 +21,7 @@ default_permissions = {
 default_roles = {
     "admin": ("Full access", list(default_permissions)),
     "technician": ("Asks about parts, how they work and repair steps", ["product.view", "assistant.product", "assistant.technician"]),
-    "user": ("Asks about products and their features", ["product.view", "assistant.product"]),
+    "user": ("Creates products and asks about their features", ["product.view", "product.create", "assistant.product"]),
 }
 
 def seed():

@@ -9,6 +9,27 @@ class RoleService():
         self.repository = repository
         self.user_repository = user_repository
 
+    def list_roles(self):
+        return self.repository.list_roles()
+
+    def list_permissions(self):
+        return self.repository.list_permissions()
+
+    def get_role_permissions(self, role_id: int):
+        if not self.repository.get_role_by_id(role_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
+        return self.repository.list_role_permissions(role_id)
+
+    def get_user_roles(self, user_id: int):
+        if not self.user_repository.get_by_id(user_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        return self.repository.list_user_roles(user_id)
+
+    def get_user_access_by_id(self, user_id: int) -> UserAccessResponse:
+        if not self.user_repository.get_by_id(user_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        return self.get_user_access(user_id)
+
     def sync_role_permissions(self, role_id: int, data):
         if not self.repository.get_role_by_id(role_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
