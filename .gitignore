@@ -1,6 +1,4 @@
 # front-end is a separate project
-front-end/
-
 # secrets
 .env
 

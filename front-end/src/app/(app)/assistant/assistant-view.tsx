@@ -1,0 +1,272 @@
+"use client"
+
+import { useEffect, useRef, useState } from "react"
+import { useSearchParams } from "next/navigation"
+import { BotIcon, FileTextIcon, InfoIcon, Loader2Icon, RotateCcwIcon, SendIcon, UserIcon } from "lucide-react"
+import { toast } from "sonner"
+import { NoAccess } from "@/components/no-access"
+import { PageHeader } from "@/components/page-header"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
+import { useFetch } from "@/hooks/use-fetch"
+import { api, getErrorMessage } from "@/lib/api"
+import { useAuth } from "@/lib/auth"
+import type { AskResponse, ChatSource, Product } from "@/lib/types"
+import { cn } from "@/lib/utils"
+
+type Agent = {
+  key: "product" | "technician" | "admin"
+  label: string
+  permission: string
+  description: string
+  suggestions: string[]
+}
+
+// Ordered from least to most access; the most capable one the user may use is the default.
+export const agents: Agent[] = [
+  {
+    key: "product",
+    label: "Product assistant",
+    permission: "assistant.product",
+    description: "Ask about our products, their features and specifications.",
+    suggestions: ["What are the main features of this product?", "What are its specifications?", "How do I use the child lock?"],
+  },
+  {
+    key: "technician",
+    label: "Technician assistant",
+    permission: "assistant.technician",
+    description: "Ask about parts, how they work, error codes and repair procedures.",
+    suggestions: ["What does error E21 mean?", "How do I replace the drain pump?", "How does the drain pump work?"],
+  },
+  {
+    key: "admin",
+    label: "Admin assistant",
+    permission: "assistant.admin",
+    description: "Ask about any product, its documents and what is in the knowledge base.",
+    suggestions: ["Which documents do we have for this product?", "Summarize this product's specifications.", "What repair information do we have?"],
+  },
+]
+
+const ALL_PRODUCTS = "all"
+const HISTORY_LIMIT = 10
+const MAX_MESSAGE_LENGTH = 4000
+
+type Message = { role: "user" | "assistant"; content: string; sources?: ChatSource[] }
+
+export function AssistantView() {
+  const { can } = useAuth()
+  const searchParams = useSearchParams()
+  const available = agents.filter((agent) => can(agent.permission))
+  const [agentKey, setAgentKey] = useState<Agent["key"] | null>(available.at(-1)?.key ?? null)
+  const [productId, setProductId] = useState(searchParams.get("product") ?? ALL_PRODUCTS)
+  const [messages, setMessages] = useState<Message[]>([])
+  const [question, setQuestion] = useState("")
+  const [pending, setPending] = useState(false)
+  const { data: products } = useFetch<Product[]>(can("product.view") ? "/product" : null)
+  const bottomRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" })
+  }, [messages, pending])
+
+  const agent = available.find((a) => a.key === agentKey)
+  if (!agent) return <NoAccess />
+
+  function reset() {
+    setMessages([])
+    setQuestion("")
+  }
+
+  async function send(text: string) {
+    const content = text.trim().slice(0, MAX_MESSAGE_LENGTH)
+    if (!content || pending || !agent) return
+    const history = messages.slice(-HISTORY_LIMIT).map(({ role, content }) => ({ role, content: content.slice(0, MAX_MESSAGE_LENGTH) }))
+    setMessages((current) => [...current, { role: "user", content }])
+    setQuestion("")
+    setPending(true)
+    try {
+      const response = await api<AskResponse>(`/assistant/${agent.key}-chat`, {
+        method: "POST",
+        body: { question: content, product_id: productId === ALL_PRODUCTS ? null : Number(productId), history },
+      })
+      setMessages((current) => [...current, { role: "assistant", content: response.answer, sources: response.sources }])
+    } catch (error) {
+      // put the question back so it can be retried
+      setMessages((current) => current.slice(0, -1))
+      setQuestion(content)
+      toast.error(getErrorMessage(error))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto flex h-[calc(100dvh-11rem)] min-h-[440px] max-w-6xl flex-col gap-5">
+      <PageHeader
+        eyebrow="DOCUMENT-BASED SUPPORT"
+        title={agent.label}
+        description={agent.description}
+        actions={
+          <>
+            {available.length > 1 && (
+              <Select
+                value={agent.key}
+                onValueChange={(value) => {
+                  setAgentKey(value as Agent["key"])
+                  reset()
+                }}
+              >
+                <SelectTrigger className="h-10 w-full bg-card sm:w-48" aria-label="Assistant">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {available.map((a) => (
+                    <SelectItem key={a.key} value={a.key}>
+                      {a.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <Select
+              value={productId}
+              onValueChange={(value) => {
+                setProductId(value)
+                reset()
+              }}
+            >
+              <SelectTrigger className="h-10 w-full bg-card sm:w-64" aria-label="Product">
+                <SelectValue placeholder="All products" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_PRODUCTS}>All products</SelectItem>
+                {products?.map((product) => (
+                  <SelectItem key={product.id} value={String(product.id)}>
+                    {product.name} <span className="font-mono text-muted-foreground">· {product.model_number}</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button variant="outline" className="h-10 bg-card" onClick={reset} disabled={pending || messages.length === 0}>
+              <RotateCcwIcon /> New chat
+            </Button>
+          </>
+        }
+      />
+
+      {agent.key === "technician" && productId === ALL_PRODUCTS && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-300/70 bg-amber-50 px-3.5 py-3 text-[13px] leading-5 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+          <InfoIcon className="mt-0.5 size-4 shrink-0" />
+          <p><span className="font-semibold">For model-specific repairs, select the exact appliance first.</span> Part and error codes can mean different things across models.</p>
+        </div>
+      )}
+      <Card className="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden border-border/80 py-0 shadow-sm">
+        <div className="flex min-h-0 flex-1 flex-col space-y-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          {messages.length === 0 && !pending ? (
+            <div className="flex min-h-[280px] flex-1 flex-col items-center justify-center gap-5 py-8 text-center">
+              <div className="flex size-14 items-center justify-center rounded-2xl bg-secondary text-primary ring-1 ring-primary/10">
+                <BotIcon className="size-6" strokeWidth={1.8} />
+              </div>
+              <div className="max-w-md space-y-2">
+                <p className="text-lg font-semibold tracking-tight">What are you working on?</p>
+                <p className="text-[13px] leading-5 text-muted-foreground">Ask a question and I’ll search the uploaded product documents. Select the model above to keep the answer specific.</p>
+              </div>
+              <div className="grid w-full max-w-2xl gap-2 sm:grid-cols-2">
+                {agent.suggestions.map((suggestion) => (
+                  <Button key={suggestion} variant="outline" className="h-auto min-h-12 justify-start rounded-xl bg-background px-4 py-3 text-left text-[13px] leading-5 whitespace-normal hover:border-primary/40 hover:bg-secondary/50" onClick={() => send(suggestion)}>
+                    {suggestion}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            messages.map((message, index) => <ChatMessage key={index} message={message} />)
+          )}
+          {pending && (
+            <div className="flex items-center gap-3 text-sm text-muted-foreground">
+              <Avatar role="assistant" />
+              <Loader2Icon className="size-4 animate-spin" />
+              Searching the selected product documents… this can take a little while.
+            </div>
+          )}
+          <div ref={bottomRef} />
+        </div>
+
+        <form
+          className="flex items-end gap-2 border-t bg-muted/35 p-3 sm:p-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            send(question)
+          }}
+        >
+          <Textarea
+            rows={1}
+            value={question}
+            maxLength={MAX_MESSAGE_LENGTH}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault()
+                send(question)
+              }
+            }}
+            placeholder="Ask a question… (Shift+Enter for a new line)"
+            aria-label="Question"
+            className="max-h-40 min-h-11 resize-none rounded-xl border-border/80 bg-background px-4 py-3 text-sm shadow-none"
+            disabled={pending}
+          />
+          <Button type="submit" size="icon-lg" className="size-11 rounded-xl" aria-label="Send" disabled={pending || !question.trim()}>
+            <SendIcon />
+          </Button>
+        </form>
+      </Card>
+    </div>
+  )
+}
+
+function Avatar({ role }: { role: Message["role"] }) {
+  const Icon = role === "user" ? UserIcon : BotIcon
+  return (
+    <div
+      className={cn(
+        "flex size-8 shrink-0 items-center justify-center rounded-full",
+        role === "user" ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary",
+      )}
+    >
+      <Icon className="size-4" />
+    </div>
+  )
+}
+
+function ChatMessage({ message }: { message: Message }) {
+  const isUser = message.role === "user"
+  return (
+    <div className={cn("flex gap-3", isUser && "flex-row-reverse")}>
+      <Avatar role={message.role} />
+      <div className={cn("max-w-[85%] space-y-2", isUser && "items-end text-right")}>
+        <div
+          className={cn(
+            "rounded-2xl px-4 py-2.5 text-left text-sm leading-relaxed whitespace-pre-wrap",
+            isUser ? "bg-primary text-primary-foreground" : "bg-muted",
+          )}
+        >
+          {message.content}
+        </div>
+        {message.sources && message.sources.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {message.sources.map((source) => (
+              <Badge key={`${source.document_id}-${source.page}`} variant="outline" className="font-normal text-muted-foreground">
+                <FileTextIcon data-icon="inline-start" />
+                {source.title}
+                {source.page ? ` · p. ${source.page}` : ""}
+              </Badge>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

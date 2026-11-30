@@ -1,0 +1,67 @@
+"use client"
+
+import { FileTextIcon } from "lucide-react"
+import { DocTypeBadge, IngestStatusBadge } from "@/components/documents/document-badges"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { formatBytes, formatDate } from "@/lib/format"
+import type { DocumentItem } from "@/lib/types"
+
+// read-only: documents are added or replaced by editing the product
+export function DocumentsTable({ documents }: { documents: DocumentItem[] }) {
+  return (
+    <div className="overflow-hidden rounded-xl border bg-card">
+      <Table>
+        <TableHeader>
+          <TableRow className="bg-muted/50">
+            <TableHead>Document</TableHead>
+            <TableHead>Type</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="hidden lg:table-cell">Uploaded</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {documents.map((document) => (
+            <TableRow key={document.id}>
+              <TableCell>
+                <div className="flex items-center gap-3">
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                    <FileTextIcon className="size-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="max-w-64 truncate font-medium">{document.title}</p>
+                    <p className="max-w-64 truncate text-xs text-muted-foreground">
+                      {document.file_name} · {formatBytes(document.file_size)}
+                    </p>
+                  </div>
+                </div>
+              </TableCell>
+              <TableCell>
+                <DocTypeBadge type={document.doc_type} />
+              </TableCell>
+              <TableCell>
+                <IngestStatusBadge status={document.ingest_status} />
+                {document.ingest_status === "pending" && <IngestProgress document={document} />}
+              </TableCell>
+              <TableCell className="hidden text-muted-foreground lg:table-cell">{formatDate(document.created_at)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}
+
+function IngestProgress({ document }: { document: DocumentItem }) {
+  const { pages_done: done, pages_total: total } = document
+  // pages_total stays 0 until the first page is read, and for files without pages (docx, txt, md)
+  const percent = total ? Math.round((done / total) * 100) : 0
+
+  return (
+    <div className="mt-2 w-40 space-y-1">
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-full rounded-full bg-amber-500 transition-all" style={{ width: `${percent}%` }} />
+      </div>
+      <p className="text-xs text-muted-foreground">{total ? `Page ${done} of ${total} · ${percent}%` : "Starting…"}</p>
+    </div>
+  )
+}
