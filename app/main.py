@@ -57,46 +57,7 @@ app.include_router(product_router)
 app.include_router(role_router)
 app.include_router(assistant_router)
 
-@app.get("/health")
+# Forward non-API requests to the Next.js server. Keeping this last lets the API routes take precedence over the Next.js routes.
+@app.get('/')
 def health():
-    return {"status": "Project health is OK."}
-
-# Forward non-API requests to the Next.js server. Keeping this last lets the
-# API routers above continue to own their paths while the frontend is served
-# from the same origin as the backend.
-@app.api_route("/", methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"], include_in_schema=False)
-@app.api_route("/{path:path}", methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"], include_in_schema=False)
-async def frontend_proxy(request: Request, path: str = ""):
-    target_url = f"http://127.0.0.1:3000/{path}"
-    if request.url.query:
-        target_url = f"{target_url}?{request.url.query}"
-
-    forwarded_headers = {
-        key: value
-        for key, value in request.headers.items()
-        if key.lower() not in {"host", "content-length", "connection"}
-    }
-    try:
-        async with httpx.AsyncClient(follow_redirects=False) as client:
-            frontend_response = await client.request(
-                request.method,
-                target_url,
-                headers=forwarded_headers,
-                content=await request.body(),
-            )
-    except httpx.RequestError:
-        return JSONResponse(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content={"detail": "Frontend server is unavailable; start it with ./run-dev.sh"},
-        )
-
-    response_headers = {
-        key: value
-        for key, value in frontend_response.headers.items()
-        if key.lower() not in {"content-length", "transfer-encoding", "content-encoding", "connection"}
-    }
-    return Response(
-        content=frontend_response.content,
-        status_code=frontend_response.status_code,
-        headers=response_headers,
-    )
+    return {"status":"Project health is OK."}

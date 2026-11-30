@@ -1,0 +1,60 @@
+import logging
+import queue
+import threading
+import time
+
+logger = logging.getLogger(__name__)
+
+
+class MailQueue:
+    """In-process background queue for outbound email."""
+
+    def __init__(self):
+        self._jobs: queue.Queue[tuple[str, str, str]] = queue.Queue()
+        self._worker: threading.Thread | None = None
+        self._lock = threading.Lock()
+
+    def enqueue(self, recipient: str, subject: str, body: str) -> None:
+        with self._lock:
+            if self._worker is None or not self._worker.is_alive():
+                self._worker = threading.Thread(
+                    target=self._run,
+                    name="mail-queue-worker",
+                    daemon=True,
+                )
+                self._worker.start()
+
+        self._jobs.put((recipient, subject, body))
+
+    def _run(self) -> None:
+        while True:
+            recipient, subject, body = self._jobs.get()
+            try:
+                self._deliver(recipient, subject, body)
+            finally:
+                self._jobs.task_done()
+
+    @staticmethod
+    def _deliver(recipient: str, subject: str, body: str) -> None:
+        # Import here to avoid a module cycle between the queue and mail service.
+        from app.mail.service import MailService
+
+        for attempt in range(1, 4):
+            try:
+                MailService().send_now(recipient, subject, body)
+                logger.info("Email delivered to %s", recipient)
+                return
+            except Exception:
+                if attempt == 3:
+                    logger.exception("Email delivery failed after %s attempts for %s", attempt, recipient)
+                    return
+                logger.warning(
+                    "Email delivery attempt %s failed for %s; retrying",
+                    attempt,
+                    recipient,
+                    exc_info=True,
+                )
+                time.sleep(attempt * 2)
+
+
+mail_queue = MailQueue()
