@@ -14,7 +14,6 @@ from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.middleware import SlowAPIMiddleware
 from app.database.config import cors_origins
-import httpx
 
 app = FastAPI()
 

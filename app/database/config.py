@@ -25,7 +25,13 @@ smtp_host = os.getenv("SMTP_HOST", "localhost")
 smtp_port = int(os.getenv("SMTP_PORT", "587"))
 smtp_user = os.getenv("SMTP_USER")
 smtp_password = os.getenv("SMTP_PASSWORD")
-smtp_use_tls = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
+smtp_use_tls = os.getenv("SMTP_USE_TLS", "true").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "tls",
+    "starttls",
+}
 mail_from = os.getenv("MAIL_FROM", smtp_user)
 
 # ollama
