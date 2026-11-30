@@ -1,4 +1,5 @@
 from typing import Optional
+from functools import lru_cache
 from fastapi import Depends, HTTPException, status
 from langchain.agents import create_agent
 from langchain_core.tools import tool
@@ -47,6 +48,7 @@ You help administrators review the product catalog: products, their specificatio
     },
 }
 
+@lru_cache(maxsize=1)
 def get_chat_model():
     return ChatOllama(model=chat_model, base_url=ollama_base_url, num_ctx=chat_num_ctx, temperature=0)
 
@@ -61,23 +63,34 @@ class AssistantService():
 
     def ask(self, role: str, data) -> AskResponse:
         profile = agent_profiles[role]
-        if data.product_id and not self.product_repository.get_by_id(data.product_id):
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+        if data.product_id:
+            product = self.product_repository.get_by_id(data.product_id)
+            if not product:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
 
         sources = {}
         try:
             # retrieve up front so every answer is grounded, even when the model skips its tools
             chunks = self.knowledge_service.search(data.question, retrieval_k, profile["doc_types"], data.product_id)
             context = self.format_chunks(chunks, sources)
-            agent = create_agent(get_chat_model(), tools=self.build_tools(profile, data.product_id, sources), system_prompt=profile["prompt"])
-
             messages = [{"role": m.role, "content": m.content} for m in data.history[-history_limit:]]
             product_note = f"The question is about product id {data.product_id}.\n" if data.product_id else ""
             messages.append({"role": "user", "content": f"Knowledge base context:\n{context}\n\n{product_note}Question: {data.question}"})
-            answer = agent.invoke({"messages": messages}, {"recursion_limit": 12})["messages"][-1].text
-            if looks_like_tool_call(answer):
+            direct_product_mode = role in {"product", "technician"} and data.product_id is not None
+            if direct_product_mode:
+                # The product is already selected and its relevant document chunks are in context.
+                # Avoid the tool-calling loop, which can make several slow local-model calls.
+                response = get_chat_model().invoke([{"role": "system", "content": profile["prompt"]}, *messages])
+                answer = response.text
+            else:
+                agent = create_agent(get_chat_model(), tools=self.build_tools(profile, data.product_id, sources), system_prompt=profile["prompt"])
+                result = agent.invoke({"messages": messages}, {"recursion_limit": 12})
+                answer = result["messages"][-1].text
+
+            if not direct_product_mode and looks_like_tool_call(answer):
                 # small local models sometimes print a tool call instead of making it; answer from the retrieved context alone
-                answer = get_chat_model().invoke([{"role": "system", "content": profile["prompt"]}, *messages]).text
+                fallback = get_chat_model().invoke([{"role": "system", "content": profile["prompt"]}, *messages])
+                answer = fallback.text
         except (ConnectionError, ResponseError):
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="AI model is unavailable; check that Ollama is running")
         except GraphRecursionError:
