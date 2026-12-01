@@ -32,9 +32,9 @@ export const assistantPermissions = ["assistant.product", "assistant.technician"
 
 // Each item shows only when the user has its permission (any one of them, for a list).
 export const navItems: NavItem[] = [
-  { title: "Dashboard", href: "/dashboard", icon: LayoutDashboardIcon, group: "Menu" },
-  { title: "Products", href: "/products", icon: PackageIcon, group: "Menu", permission: "product.view" },
-  { title: "Assistant", href: "/assistant", icon: BotIcon, group: "Menu", permission: assistantPermissions },
+  { title: "Dashboard", href: "/dashboard", icon: LayoutDashboardIcon, group: "Workspace" },
+  { title: "Products", href: "/products", icon: PackageIcon, group: "Workspace", permission: "product.view" },
+  { title: "Assistant", href: "/assistant", icon: BotIcon, group: "Workspace", permission: assistantPermissions },
   { title: "Users", href: "/users", icon: UsersIcon, group: "Administration", permission: "user.manage" },
   { title: "Roles", href: "/roles", icon: ShieldCheckIcon, group: "Administration", permission: "role.manage" },
   { title: "Permissions", href: "/permissions", icon: KeyRoundIcon, group: "Administration", permission: "role.manage" },
@@ -48,25 +48,25 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader className="border-b border-sidebar-border px-4 py-5">
+      <SidebarHeader className="border-b border-sidebar-border">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" className="h-auto gap-3 rounded-xl px-1 py-2 hover:bg-sidebar-accent" asChild>
               <Link href="/dashboard">
                 <BrandMark />
                 <span className="grid gap-0.5">
-                  <span className="text-sm font-semibold tracking-tight">ReelForge</span>
-                  <span className="text-[11px] font-normal text-sidebar-foreground/60">Service workspace</span>
+                  <span className="text-[15px] font-semibold tracking-[-0.035em]">ReelForge</span>
+                  <span className="text-[9px] font-medium tracking-[0.13em] text-sidebar-foreground/50 uppercase">AI service library</span>
                 </span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent className="px-3 py-5">
+      <SidebarContent className="px-3 py-4">
         {groups.map((group) => (
           <SidebarGroup key={group} className="px-0 py-2">
-            <SidebarGroupLabel className="px-3 text-[10px] font-semibold tracking-[0.16em] text-sidebar-foreground/45 uppercase">{group}</SidebarGroupLabel>
+            <SidebarGroupLabel className={`mb-2 px-3 text-[9px] font-semibold tracking-[0.16em] text-sidebar-foreground/55 uppercase before:mr-2 before:inline-block before:size-1.5 before:rounded-full ${group === "Administration" ? "before:bg-amber-400" : "before:bg-emerald-500"}`}>{group}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu className="gap-1">
                 {visible
@@ -77,10 +77,10 @@ export function AppSidebar() {
                         asChild
                         isActive={pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href))}
                         tooltip={item.title}
-                        className="h-10 rounded-lg px-3 text-[13px] font-medium text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground data-[active=true]:shadow-[inset_2px_0_0_var(--sidebar-primary)]"
+                        className="h-10 rounded-xl px-3 text-[13px] font-medium text-sidebar-foreground/70 transition-colors hover:bg-emerald-50 hover:text-emerald-900 data-[active=true]:bg-emerald-50 data-[active=true]:font-semibold data-[active=true]:text-emerald-900 data-[active=true]:shadow-[inset_2px_0_0_#168467]"
                       >
                         <Link href={item.href}>
-                          <item.icon />
+                          <item.icon className={navIconColors[item.title]} />
                           <span>{item.title}</span>
                         </Link>
                       </SidebarMenuButton>
@@ -90,8 +90,21 @@ export function AppSidebar() {
             </SidebarGroupContent>
           </SidebarGroup>
         ))}
+        <div className="mx-1 mt-auto rounded-xl border border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-amber-50 px-3 py-3.5 group-data-[collapsible=icon]:hidden">
+          <p className="text-[9px] font-semibold tracking-[0.16em] text-emerald-800 uppercase">Built for the field</p>
+          <p className="pt-1.5 text-[11px] leading-[1.6] text-sidebar-foreground/65">Model-specific manuals and service knowledge, together.</p>
+        </div>
       </SidebarContent>
       <SidebarRail />
     </Sidebar>
   )
+}
+
+const navIconColors: Record<string, string> = {
+  Dashboard: "text-emerald-600",
+  Products: "text-amber-600",
+  Assistant: "text-violet-600",
+  Users: "text-sky-600",
+  Roles: "text-rose-600",
+  Permissions: "text-indigo-600",
 }

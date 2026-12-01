@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { BotIcon, FileTextIcon, InfoIcon, Loader2Icon, RotateCcwIcon, SendIcon, UserIcon } from "lucide-react"
+import { BotIcon, ChevronRightIcon, FileTextIcon, InfoIcon, Loader2Icon, RotateCcwIcon, SendIcon, UserIcon } from "lucide-react"
 import { toast } from "sonner"
 import { NoAccess } from "@/components/no-access"
 import { PageHeader } from "@/components/page-header"
@@ -166,18 +166,21 @@ export function AssistantView() {
       <Card className="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden border-border/80 py-0 shadow-sm">
         <div className="flex min-h-0 flex-1 flex-col space-y-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
           {messages.length === 0 && !pending ? (
-            <div className="flex min-h-[280px] flex-1 flex-col items-center justify-center gap-5 py-8 text-center">
-              <div className="flex size-14 items-center justify-center rounded-2xl bg-secondary text-primary ring-1 ring-primary/10">
-                <BotIcon className="size-6" strokeWidth={1.8} />
+            <div className="mx-auto flex min-h-[300px] w-full max-w-3xl flex-1 flex-col justify-center gap-6 py-8">
+              <div className="flex items-start gap-4">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-secondary text-primary">
+                  <BotIcon className="size-[18px]" strokeWidth={1.8} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-[10px] font-semibold tracking-[0.17em] text-primary uppercase">Ask the service desk</p>
+                  <h2 className="text-[1.55rem] font-semibold tracking-[-0.04em]">What are you working on?</h2>
+                  <p className="max-w-xl text-[13px] leading-6 text-muted-foreground">Ask about a model, part or procedure. Answers are grounded in the selected product documents.</p>
+                </div>
               </div>
-              <div className="max-w-md space-y-2">
-                <p className="text-lg font-semibold tracking-tight">What are you working on?</p>
-                <p className="text-[13px] leading-5 text-muted-foreground">Ask a question and I’ll search the uploaded product documents. Select the model above to keep the answer specific.</p>
-              </div>
-              <div className="grid w-full max-w-2xl gap-2 sm:grid-cols-2">
+              <div className="grid w-full gap-2 sm:grid-cols-2">
                 {agent.suggestions.map((suggestion) => (
-                  <Button key={suggestion} variant="outline" className="h-auto min-h-12 justify-start rounded-xl bg-background px-4 py-3 text-left text-[13px] leading-5 whitespace-normal hover:border-primary/40 hover:bg-secondary/50" onClick={() => send(suggestion)}>
-                    {suggestion}
+                  <Button key={suggestion} variant="outline" className="group h-auto min-h-12 justify-between rounded-xl border-border/80 bg-background px-4 py-3 text-left text-[12px] leading-5 whitespace-normal hover:border-primary/35 hover:bg-secondary/40" onClick={() => send(suggestion)}>
+                    <span>{suggestion}</span><ChevronRightIcon className="ml-3 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
                   </Button>
                 ))}
               </div>

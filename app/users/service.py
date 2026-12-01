@@ -39,6 +39,17 @@ class UserService():
     def list_users(self):
         return self.repository.list()
 
+    def delete_user(self, user_id: int, current_user) -> MessageResponse:
+        user = self.repository.get_by_id(user_id)
+        if not user:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        if user.id == current_user.id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot delete your own account")
+        if any(role.name == "admin" for role in self.role_repository.list_user_roles(user_id)):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrator accounts cannot be deleted")
+        self.repository.delete(user)
+        return MessageResponse(message="User deleted")
+
     # technicians (added by admin)
 
     def create_technician(self, data):

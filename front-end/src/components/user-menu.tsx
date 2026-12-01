@@ -22,10 +22,10 @@ export function UserMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="h-auto gap-2 px-2 py-1">
-          <Avatar className="size-8">
+        <Button variant="ghost" className="h-auto gap-2 rounded-xl px-2 py-1 transition-colors hover:bg-amber-50">
+          <Avatar className="size-8 ring-2 ring-emerald-100 ring-offset-1 ring-offset-white">
             {user.photo && <AvatarImage src={user.photo} alt={fullName(user)} />}
-            <AvatarFallback>{initials(user)}</AvatarFallback>
+            <AvatarFallback className="bg-gradient-to-br from-emerald-100 to-amber-100 font-semibold text-emerald-900">{initials(user)}</AvatarFallback>
           </Avatar>
           <span className="hidden text-sm font-medium sm:inline">{fullName(user)}</span>
           <ChevronDownIcon className="size-4 text-muted-foreground" />

@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useState } from "react"
 import Link from "next/link"
-import { BotIcon, ChevronRightIcon, PackageIcon, SearchIcon, UsersIcon } from "lucide-react"
+import { BookOpenIcon, BotIcon, ChevronRightIcon, PackageIcon, SearchIcon, UsersIcon } from "lucide-react"
 import { assistantPermissions } from "@/components/app-sidebar"
 import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
@@ -53,26 +53,41 @@ function AdminDashboard({ name }: { name: string }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="AGENCY OVERVIEW" title={`Welcome back, ${name}`} description="A quick view of your product library and team workspace." />
+      <PageHeader eyebrow="WORKSPACE OVERVIEW" title={`Welcome back, ${name}`} description="Your product library and service team, at a glance." />
 
-      <section className="relative overflow-hidden rounded-2xl bg-sidebar px-6 py-7 text-sidebar-foreground shadow-sm sm:px-8 sm:py-9">
-        <div className="pointer-events-none absolute -right-12 -top-20 size-72 rounded-full border border-white/10" />
-        <div className="pointer-events-none absolute -right-1 -top-8 size-48 rounded-full border border-white/10" />
-        <div className="relative max-w-xl space-y-4">
-          <Badge className="border-white/10 bg-white/10 text-white hover:bg-white/10">Service knowledge base</Badge>
-          <h2 className="text-2xl leading-tight font-semibold tracking-tight sm:text-3xl">Your team’s repair knowledge, in one place.</h2>
-          <p className="text-sm leading-6 text-sidebar-foreground/70">Keep appliance models and their manuals organized so every technician can find the right information.</p>
-          <div className="flex flex-wrap gap-2 pt-1">
-            <Button asChild className="bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/90"><Link href="/products"><PackageIcon /> Browse products</Link></Button>
-            <Button asChild variant="outline" className="border-white/20 bg-white/5 text-white hover:bg-white/10 hover:text-white"><Link href="/users"><UsersIcon /> Manage team</Link></Button>
+      <section className="relative grid overflow-hidden rounded-2xl border bg-white text-foreground shadow-sm lg:grid-cols-[minmax(0,1fr)_minmax(260px,0.62fr)]">
+        <div className="space-y-5 px-6 py-7 sm:px-8 sm:py-9">
+          <Badge className="h-6 border-primary/20 bg-primary/5 text-primary hover:bg-primary/5">SERVICE LIBRARY</Badge>
+          <div className="max-w-xl space-y-3">
+            <h2 className="text-[1.75rem] leading-[1.12] font-medium tracking-[-0.04em] sm:text-[2rem]">Your team’s repair knowledge, in one place.</h2>
+            <p className="text-[13px] leading-6 text-muted-foreground">Keep appliance models and their manuals organized so every technician can find the right information.</p>
           </div>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button asChild><Link href="/products"><PackageIcon /> Browse products</Link></Button>
+            <Button asChild variant="outline" className="bg-white"><Link href="/users"><UsersIcon /> Manage team</Link></Button>
+          </div>
+        </div>
+        <div className="hidden border-l px-7 py-8 lg:block">
+          <p className="text-[9px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">A clear service workflow</p>
+          <ol className="mt-5 space-y-4">
+            {[
+              { icon: PackageIcon, title: "Choose a model", detail: "Start with the exact appliance" },
+              { icon: BookOpenIcon, title: "Check its references", detail: "Use manuals tied to that model" },
+              { icon: BotIcon, title: "Get focused guidance", detail: "Keep answers grounded in sources" },
+            ].map(({ icon: Icon, title, detail }, index) => (
+              <li key={title} className="flex items-start gap-3">
+                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border text-[10px] font-medium text-primary">0{index + 1}</span>
+                <span className="grid gap-1"><span className="flex items-center gap-1.5 text-[12px] font-medium"><Icon className="size-3.5 text-primary" />{title}</span><span className="text-[10px] text-muted-foreground">{detail}</span></span>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
 
       <div className="grid gap-4 sm:grid-cols-2">
         {stats.map((stat) => (
           <Link key={stat.label} href={stat.href} className="group">
-            <Card className="h-full transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-md">
+            <Card className="h-full transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-primary/25 group-hover:shadow-md">
               <CardContent className="flex items-center gap-4 py-2">
                 <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary">
                   {stat.label === "Products" ? <PackageIcon className="size-5" /> : <UsersIcon className="size-5" />}

@@ -16,6 +16,10 @@ def get_me(current_user = Depends(get_current_user)):
 def list_users(service: UserService = Depends(), current_user = Depends(require_permissions("user.manage"))):
     return service.list_users()
 
+@router.delete("/{user_id}", response_model=MessageResponse)
+def delete_user(user_id: int, service: UserService = Depends(), current_user = Depends(require_permissions("user.manage"))):
+    return service.delete_user(user_id, current_user)
+
 # technicians
 
 @router.post("/technician", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
