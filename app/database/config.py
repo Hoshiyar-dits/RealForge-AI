@@ -34,11 +34,21 @@ smtp_use_tls = os.getenv("SMTP_USE_TLS", "true").strip().lower() in {
 }
 mail_from = os.getenv("MAIL_FROM", smtp_user)
 
-# ollama
+# AI provider: set AI_PROVIDER=ollama or AI_PROVIDER=gemini, then restart the backend.
+ai_provider = os.getenv("AI_PROVIDER", "gemini").strip().lower()
+if ai_provider not in {"ollama", "gemini"}:
+    raise ValueError("AI_PROVIDER must be either 'ollama' or 'gemini'")
+
+# Ollama
 ollama_base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 chat_model = os.getenv("OLLAMA_CHAT_MODEL", "llama3.2")
 chat_num_ctx = int(os.getenv("OLLAMA_NUM_CTX", "8192"))
 embedding_model = os.getenv("OLLAMA_EMBEDDING_MODEL", "nomic-embed-text")
+
+# Gemini Developer API
+gemini_api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+gemini_chat_model = os.getenv("GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite")
+gemini_embedding_model = os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
 
 # rag
 chroma_dir = os.getenv("CHROMA_DIR", "chroma_db")

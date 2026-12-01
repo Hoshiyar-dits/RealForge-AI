@@ -226,12 +226,17 @@ Passwords are hashed with `pwdlib` (argon2) via `hash_password` / `verify_passwo
   Seeders live in `app/seeders/`. `python -m app.seeders` (or `app.seeders.admin_seeder`) seeds roles, then creates a verified default admin from the constants in
   `app/seeders/admin_seeder.py` (`admin_email`, `admin_password`, ...) and gives it the `admin` role.
 
-## 9. RAG + role agents (local Ollama via LangChain)
+## 9. RAG + role agents (Ollama or Gemini via LangChain)
 
-All AI runs on local Ollama (`OLLAMA_BASE_URL`, chat `OLLAMA_CHAT_MODEL` default `llama3.2`, embeddings
-`OLLAMA_EMBEDDING_MODEL` default `nomic-embed-text`, `OLLAMA_NUM_CTX` default 8192). No hosted LLM APIs.
+Set `AI_PROVIDER=ollama` (default) or `AI_PROVIDER=gemini` in `.env`, then restart the backend to switch
+both chat and embeddings. Ollama uses `OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL` (default `llama3.2`),
+`OLLAMA_EMBEDDING_MODEL` (default `nomic-embed-text`) and `OLLAMA_NUM_CTX` (default 8192). Gemini uses
+`GEMINI_API_KEY` (or `GOOGLE_API_KEY`), `GEMINI_CHAT_MODEL` (default `gemini-3.5-flash-lite`) and
+`GEMINI_EMBEDDING_MODEL` (default `gemini-embedding-001`).
 
-- Vector store: Chroma persisted in `CHROMA_DIR` (default `chroma_db`), collection `CHROMA_COLLECTION`.
+- Vector store: Chroma persisted in `CHROMA_DIR` (default `chroma_db`). Ollama keeps the existing
+  `CHROMA_COLLECTION`; Gemini uses a separate collection for its embedding model. After switching to
+  Gemini, rebuild vectors for existing documents with `python -m app.knowledge.reindex`.
   Only `app/knowledge/repository.py` (`KnowledgeRepository`) touches Chroma; `KnowledgeService` loads files
   (pdf/docx/txt/md), chunks them (`RAG_CHUNK_SIZE` / `RAG_CHUNK_OVERLAP`) and adds/removes vectors.
   Chunk metadata: `document_id`, `doc_type`, `title`, `product_id`, `page` — chunk ids are `"{document_id}-{i}"`.

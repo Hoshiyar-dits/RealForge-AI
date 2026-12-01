@@ -1,11 +1,39 @@
+import re
 from langchain_chroma import Chroma
-from langchain_ollama import OllamaEmbeddings
-from app.database.config import ollama_base_url, embedding_model, chroma_dir, chroma_collection
+from app.database.config import (
+    ai_provider,
+    ollama_base_url,
+    embedding_model,
+    gemini_api_key,
+    gemini_embedding_model,
+    chroma_dir,
+    chroma_collection,
+)
+
+if ai_provider == "gemini":
+    if not gemini_api_key:
+        raise RuntimeError("Set GEMINI_API_KEY to use AI_PROVIDER=gemini")
+    from langchain_google_genai import GoogleGenerativeAIEmbeddings
+
+    active_embedding_model = gemini_embedding_model
+    embedding_function = GoogleGenerativeAIEmbeddings(
+        model=active_embedding_model,
+        google_api_key=gemini_api_key,
+    )
+    collection_suffix = re.sub(r"[^a-z0-9_-]", "-", f"gemini-{active_embedding_model}".lower())[:50].strip("-_")
+    collection_prefix = chroma_collection[: 62 - len(collection_suffix)]
+    active_collection = f"{collection_prefix}_{collection_suffix}"
+else:
+    from langchain_ollama import OllamaEmbeddings
+
+    embedding_function = OllamaEmbeddings(model=embedding_model, base_url=ollama_base_url)
+    # Keep using the existing default Ollama collection and its stored vectors.
+    active_collection = chroma_collection
 
 # created once when the app starts and shared by every request
 vector_store = Chroma(
-    collection_name=chroma_collection,
-    embedding_function=OllamaEmbeddings(model=embedding_model, base_url=ollama_base_url),
+    collection_name=active_collection,
+    embedding_function=embedding_function,
     persist_directory=chroma_dir,
     collection_metadata={"hnsw:space": "cosine"},
 )
