@@ -72,6 +72,7 @@ class ProductService():
             self.add_documents(product, files, data.doc_type, current_user, background_tasks)
         # Chunk text embeds the product identity, so refresh existing vectors when catalog details change.
         for document in existing_documents:
+            self.repository.set_ingest_status(document, "pending")
             background_tasks.add_task(ingest_in_background, document.id)
         return product
 
@@ -169,9 +170,15 @@ class ProductService():
             if not self.repository.get_document_by_id(document.id):
                 raise ValueError("Document was replaced or deleted")
 
+        def on_chunks(chunks_done: int, chunks_total: int):
+            active_document = self.repository.get_document_by_id(document.id)
+            if not active_document:
+                raise ValueError("Document was replaced or deleted")
+            self.repository.set_chunk_progress(active_document, chunks_done, chunks_total)
+
         # a failed ingest is recorded on the document; upload the files again via product update to retry
         try:
-            self.knowledge_service.ingest_document(document, product, on_page)
+            self.knowledge_service.ingest_document(document, product, on_page, on_chunks)
         except Exception:
             logger.exception("Ingest failed for document %s", document.id)
             self.repository.set_ingest_status(document, "failed")

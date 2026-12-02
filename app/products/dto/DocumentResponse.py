@@ -16,6 +16,8 @@ class DocumentResponse(BaseModel):
     ingested_at: Optional[datetime]
     pages_done: int
     pages_total: int
+    chunks_done: int
+    chunks_total: int
     uploaded_by: int
     created_at: Optional[datetime]
     updated_at: Optional[datetime]

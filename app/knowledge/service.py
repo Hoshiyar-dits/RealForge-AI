@@ -8,7 +8,7 @@ from langchain_community.document_loaders import Docx2txtLoader, PyPDFLoader, Te
 from langchain_core.documents import Document as Chunk
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from app.knowledge.repository import KnowledgeRepository
-from app.database.config import chunk_size, chunk_overlap, ocr_dpi, pdf_parsing_limit
+from app.database.config import chunk_size, chunk_overlap, ocr_dpi, pdf_parsing_limit, embedding_batch_token_limit
 
 text_splitter = RecursiveCharacterTextSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
 
@@ -42,11 +42,10 @@ class KnowledgeService():
         image = convert_from_path(file_path, dpi=ocr_dpi, first_page=page_number, last_page=page_number)[0]
         return pytesseract.image_to_string(image)
 
-    def ingest_document(self, document, product, on_page=None):
+    def ingest_document(self, document, product, on_page=None, on_chunks=None):
         chunks = text_splitter.split_documents(self.load(document.file_path, on_page))
 
         prepared = []
-        ids = []
         for chunk in chunks:
             if not chunk.page_content.strip():
                 continue
@@ -56,13 +55,47 @@ class KnowledgeService():
             # only pdf chunks have a page (Chroma metadata cannot hold None)
             if "page" in chunk.metadata:
                 metadata["page"] = int(chunk.metadata["page"]) + 1
-            prepared.append(Chunk(page_content=text, metadata=metadata))
-            ids.append(f"{document.id}-{len(ids)}")
+            token_estimate = max(1, (len(text) + 2) // 3)
+            prepared.append((Chunk(page_content=text, metadata=metadata), f"{document.id}-{len(prepared)}", token_estimate))
 
         if not prepared:
             raise ValueError(f"No extractable text in {document.file_name}")
+
+        batches = []
+        current_batch = []
+        current_tokens = 0
+        token_limit = max(1, embedding_batch_token_limit)
+        for item in prepared:
+            if current_batch and current_tokens + item[2] > token_limit:
+                batches.append((current_batch, current_tokens))
+                current_batch = []
+                current_tokens = 0
+            current_batch.append(item)
+            current_tokens += item[2]
+        if current_batch:
+            batches.append((current_batch, current_tokens))
+
         self.repository.delete_by_document(document.id)
-        self.repository.add(prepared, ids)
+        try:
+            if on_chunks:
+                on_chunks(0, len(prepared))
+            chunks_done = 0
+            for batch, batch_tokens in batches:
+                self.repository.add(
+                    [item[0] for item in batch],
+                    [item[1] for item in batch],
+                    estimated_tokens=batch_tokens,
+                )
+                chunks_done += len(batch)
+                if on_chunks:
+                    on_chunks(chunks_done, len(prepared))
+        except Exception:
+            # A failed later batch must not leave a partial manual searchable.
+            try:
+                self.repository.delete_by_document(document.id)
+            except Exception:
+                logger.exception("Cleaning partial vectors failed for document %s", document.id)
+            raise
 
     def remove_document(self, document_id: int):
         try:

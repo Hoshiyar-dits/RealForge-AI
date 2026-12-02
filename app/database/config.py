@@ -51,6 +51,8 @@ gemini_chat_model = os.getenv("GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite")
 gemini_embedding_model = os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
 embedding_retry_attempts = int(os.getenv("EMBEDDING_RETRY_ATTEMPTS", "3"))
 embedding_retry_fallback_seconds = float(os.getenv("EMBEDDING_RETRY_FALLBACK_SECONDS", "5"))
+embedding_batch_token_limit = int(os.getenv("EMBEDDING_BATCH_TOKEN_LIMIT", "20000"))
+embedding_tokens_per_minute = int(os.getenv("EMBEDDING_TOKENS_PER_MINUTE", "30000"))
 
 # rag
 chroma_dir = os.getenv("CHROMA_DIR", "chroma_db")

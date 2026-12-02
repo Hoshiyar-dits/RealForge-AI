@@ -131,9 +131,20 @@ class ProductRepository():
             if ingest_status == "pending":
                 document.pages_done = 0
                 document.pages_total = 0
+                document.chunks_done = 0
+                document.chunks_total = 0
             self.db.commit()
             self.db.refresh(document)
             return document
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def set_chunk_progress(self, document: Document, chunks_done: int, chunks_total: int):
+        try:
+            document.chunks_done = chunks_done
+            document.chunks_total = chunks_total
+            self.db.commit()
         except Exception:
             self.db.rollback()
             raise

@@ -41,7 +41,7 @@ export function DocumentsTable({ documents, canDelete = false, onDelete, onRetry
               </TableCell>
               <TableCell>
                 <IngestStatusBadge status={document.ingest_status} />
-                {document.ingest_status === "pending" && <IngestProgress document={document} />}
+                {(document.ingest_status === "pending" || document.ingest_status === "failed") && (document.chunks_total > 0 || document.pages_total > 0) && <IngestProgress document={document} />}
               </TableCell>
               <TableCell className="hidden text-muted-foreground lg:table-cell">{formatDate(document.created_at)}</TableCell>
               {canDelete && <TableCell className="text-right"><div className="flex justify-end gap-1">
@@ -57,16 +57,20 @@ export function DocumentsTable({ documents, canDelete = false, onDelete, onRetry
 }
 
 function IngestProgress({ document }: { document: DocumentItem }) {
-  const { pages_done: done, pages_total: total } = document
-  // pages_total stays 0 until the first page is read, and for files without pages (docx, txt, md)
+  const chunkStage = document.chunks_total > 0
+  const done = chunkStage ? document.chunks_done : document.pages_done
+  const total = chunkStage ? document.chunks_total : document.pages_total
   const percent = total ? Math.round((done / total) * 100) : 0
+  const label = chunkStage
+    ? `${document.ingest_status === "failed" ? "Stopped at" : "Embedding"} ${done} of ${total} chunks`
+    : total ? `Reading page ${done} of ${total} · ${percent}%` : "Preparing document…"
 
   return (
     <div className="mt-2 w-40 space-y-1">
       <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-full rounded-full bg-amber-500 transition-all" style={{ width: `${percent}%` }} />
       </div>
-      <p className="text-xs text-muted-foreground">{total ? `Page ${done} of ${total} · ${percent}%` : "Starting…"}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
     </div>
   )
 }

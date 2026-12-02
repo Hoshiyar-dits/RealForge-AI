@@ -1,10 +1,12 @@
 import re
 import logging
 import random
+import threading
 import time
 from langchain_chroma import Chroma
 from langchain_core.documents import Document as Chunk
 from app.database.config import (
+    ai_provider,
     ai_provider,
     ollama_base_url,
     embedding_model,
@@ -12,11 +14,15 @@ from app.database.config import (
     gemini_embedding_model,
     embedding_retry_attempts,
     embedding_retry_fallback_seconds,
+    embedding_tokens_per_minute,
     chroma_dir,
     chroma_collection,
 )
 
 logger = logging.getLogger(__name__)
+_embedding_batch_lock = threading.Lock()
+_last_embedding_batch_at = None
+_last_embedding_batch_tokens = 0
 
 if ai_provider == "gemini":
     if not gemini_api_key:
@@ -47,21 +53,36 @@ vector_store = Chroma(
 )
 
 class KnowledgeRepository():
-    def add(self, chunks, ids):
-        for attempt in range(embedding_retry_attempts + 1):
-            try:
-                vector_store.add_documents(chunks, ids=ids)
-                return
-            except Exception as error:
-                message = str(error)
-                rate_limited = "429" in message or "RESOURCE_EXHAUSTED" in message.upper()
-                if not rate_limited or attempt >= embedding_retry_attempts:
-                    raise
-                retry_hint = re.search(r"retry in ([0-9.]+)s", message, re.IGNORECASE)
-                delay = float(retry_hint.group(1)) if retry_hint else embedding_retry_fallback_seconds * (2 ** attempt)
-                delay += random.uniform(0, min(2.0, delay * 0.1))
-                logger.warning("Embedding quota reached; retrying after %.1fs (retry %s/%s)", delay, attempt + 1, embedding_retry_attempts)
-                time.sleep(delay)
+    def add(self, chunks, ids, estimated_tokens: int = None):
+        global _last_embedding_batch_at, _last_embedding_batch_tokens
+        estimated_tokens = max(1, estimated_tokens or sum(max(1, (len(chunk.page_content) + 2) // 3) for chunk in chunks))
+        tokens_per_minute = max(1, embedding_tokens_per_minute)
+        with _embedding_batch_lock:
+            for attempt in range(embedding_retry_attempts + 1):
+                if ai_provider == "gemini" and _last_embedding_batch_at is not None:
+                    required_gap = max(0.6, 60 * _last_embedding_batch_tokens / tokens_per_minute)
+                    elapsed = time.monotonic() - _last_embedding_batch_at
+                    if elapsed < required_gap:
+                        time.sleep(required_gap - elapsed)
+                try:
+                    vector_store.add_documents(chunks, ids=ids)
+                    if ai_provider == "gemini":
+                        _last_embedding_batch_at = time.monotonic()
+                        _last_embedding_batch_tokens = estimated_tokens
+                    return
+                except Exception as error:
+                    if ai_provider == "gemini":
+                        _last_embedding_batch_at = time.monotonic()
+                        _last_embedding_batch_tokens = estimated_tokens
+                    message = str(error)
+                    rate_limited = "429" in message or "RESOURCE_EXHAUSTED" in message.upper()
+                    if not rate_limited or attempt >= embedding_retry_attempts:
+                        raise
+                    retry_hint = re.search(r"retry in ([0-9.]+)s", message, re.IGNORECASE)
+                    delay = float(retry_hint.group(1)) if retry_hint else embedding_retry_fallback_seconds * (2 ** attempt)
+                    delay += random.uniform(0, min(2.0, delay * 0.1))
+                    logger.warning("Embedding quota reached; retrying after %.1fs (retry %s/%s)", delay, attempt + 1, embedding_retry_attempts)
+                    time.sleep(delay)
 
     def delete_by_document(self, document_id: int):
         vector_store.delete(where={"document_id": document_id})

@@ -60,6 +60,8 @@ export type DocumentItem = {
   ingested_at: string | null
   pages_done: number
   pages_total: number
+  chunks_done: number
+  chunks_total: number
   uploaded_by: number
   created_at: string | null
   updated_at: string | null
