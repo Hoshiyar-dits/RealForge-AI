@@ -51,7 +51,7 @@ class KnowledgeService():
             if not chunk.page_content.strip():
                 continue
             # the product label goes into the text so questions naming the product match its chunks
-            text = f"Product: {product.name} (model {product.model_number})\n{chunk.page_content}"
+            text = f"Manufacturer: {product.brand or 'Unknown'}\nProduct: {product.name}\nModel number: {product.model_number}\nCategory: {product.category or 'Unknown'}\n{chunk.page_content}"
             metadata = {"document_id": document.id, "doc_type": document.doc_type, "title": document.title, "product_id": product.id}
             # only pdf chunks have a page (Chroma metadata cannot hold None)
             if "page" in chunk.metadata:
@@ -78,5 +78,8 @@ class KnowledgeService():
             logger.exception("Removing vectors failed for product %s", product_id)
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Knowledge base is unavailable, please try again")
 
-    def search(self, query: str, k: int, doc_types: list = None, product_id: int = None):
-        return self.repository.search(query, k, doc_types, product_id)
+    def search(self, query: str, k: int, doc_types: list = None, product_id: int = None, product_ids: list[int] = None):
+        return self.repository.search(query, k, doc_types, product_id, product_ids)
+
+    def search_exact_code(self, code: str, product_id: int, limit: int = 5):
+        return self.repository.search_exact_code(code, product_id, limit)

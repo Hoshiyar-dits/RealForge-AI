@@ -28,3 +28,7 @@ def update_product(product_id: int, background_tasks: BackgroundTasks, data: Ann
 @router.delete("/{product_id}", response_model=MessageResponse)
 def delete_product(product_id: int, service: ProductService = Depends(), current_user = Depends(require_permissions("product.delete"))):
     return service.delete_product(product_id)
+
+@router.delete("/{product_id}/documents/{document_id}", response_model=MessageResponse)
+def delete_document(product_id: int, document_id: int, service: ProductService = Depends(), current_user = Depends(require_permissions("product.update"))):
+    return service.delete_document(product_id, document_id)

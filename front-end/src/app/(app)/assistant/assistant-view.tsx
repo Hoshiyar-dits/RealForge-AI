@@ -39,7 +39,7 @@ export const agents: Agent[] = [
     label: "Technician assistant",
     permission: "assistant.technician",
     description: "Ask about parts, how they work, error codes and repair procedures.",
-    suggestions: ["What does error E21 mean?", "How do I replace the drain pump?", "How does the drain pump work?"],
+    suggestions: ["What does error code E21 mean for this exact model?", "What checks does the manual give for this fault?", "How do I replace the drain pump?"],
   },
   {
     key: "admin",
@@ -51,6 +51,8 @@ export const agents: Agent[] = [
 ]
 
 const ALL_PRODUCTS = "all"
+const ALL_COMPANIES = "all-companies"
+const UNBRANDED = "unknown-company"
 const HISTORY_LIMIT = 10
 const MAX_MESSAGE_LENGTH = 4000
 
@@ -62,11 +64,20 @@ export function AssistantView() {
   const available = agents.filter((agent) => can(agent.permission))
   const [agentKey, setAgentKey] = useState<Agent["key"] | null>(available.at(-1)?.key ?? null)
   const [productId, setProductId] = useState(searchParams.get("product") ?? ALL_PRODUCTS)
+  const [companyFilter, setCompanyFilter] = useState(ALL_COMPANIES)
   const [messages, setMessages] = useState<Message[]>([])
   const [question, setQuestion] = useState("")
   const [pending, setPending] = useState(false)
   const { data: products } = useFetch<Product[]>(can("product.view") ? "/product" : null)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const companies = [...new Set((products ?? []).map((product) => product.brand?.trim() || UNBRANDED))].sort((a, b) => a.localeCompare(b))
+  const selectedProduct = products?.find((product) => String(product.id) === productId)
+  const company = companyFilter === ALL_COMPANIES && productId !== ALL_PRODUCTS
+    ? selectedProduct ? selectedProduct.brand?.trim() || UNBRANDED : ALL_COMPANIES
+    : companyFilter
+  const modelOptions = agentKey === "technician" && company !== ALL_COMPANIES
+    ? (products ?? []).filter((product) => (product.brand?.trim() || UNBRANDED) === company)
+    : products ?? []
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" })
@@ -90,7 +101,12 @@ export function AssistantView() {
     try {
       const response = await api<AskResponse>(`/assistant/${agent.key}-chat`, {
         method: "POST",
-        body: { question: content, product_id: productId === ALL_PRODUCTS ? null : Number(productId), history },
+        body: {
+          question: content,
+          product_id: productId === ALL_PRODUCTS ? null : Number(productId),
+          company: agent.key === "technician" && productId === ALL_PRODUCTS && company !== ALL_COMPANIES ? company === UNBRANDED ? "" : company : null,
+          history,
+        },
       })
       setMessages((current) => [...current, { role: "assistant", content: response.answer, sources: response.sources }])
     } catch (error) {
@@ -108,7 +124,7 @@ export function AssistantView() {
       <PageHeader
         eyebrow="DOCUMENT-BASED SUPPORT"
         title={agent.label}
-        description={agent.description}
+        description={agent.key === "technician" ? "Choose a manufacturer and exact model, then look up a fault code from its service documents." : agent.description}
         actions={
           <>
             {available.length > 1 && (
@@ -131,21 +147,35 @@ export function AssistantView() {
                 </SelectContent>
               </Select>
             )}
-            <Select
-              value={productId}
-              onValueChange={(value) => {
-                setProductId(value)
-                reset()
-              }}
-            >
-              <SelectTrigger className="h-10 w-full bg-card sm:w-64" aria-label="Product">
-                <SelectValue placeholder="All products" />
+            {agent.key === "technician" && (
+              <Select value={company} onValueChange={(value) => { setCompanyFilter(value); setProductId(ALL_PRODUCTS); reset() }}>
+                <SelectTrigger className="h-10 w-full border-emerald-200 bg-emerald-50/50 sm:w-48" aria-label="Manufacturer or company">
+                  <SelectValue placeholder="Choose company" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_COMPANIES}>All manufacturers</SelectItem>
+                  {companies.map((name) => <SelectItem key={name} value={name}>{name === UNBRANDED ? "Unknown manufacturer" : name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            )}
+            <Select value={productId} onValueChange={(value) => {
+              setProductId(value)
+              if (value !== ALL_PRODUCTS) {
+                const selected = products?.find((product) => String(product.id) === value)
+                setCompanyFilter(selected?.brand?.trim() || UNBRANDED)
+              }
+              reset()
+            }}>
+              <SelectTrigger className="h-10 w-full bg-card sm:w-64" aria-label="Product model">
+                <SelectValue placeholder="Choose exact model" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL_PRODUCTS}>All products</SelectItem>
-                {products?.map((product) => (
+                <SelectItem value={ALL_PRODUCTS}>{agent.key === "technician" ? "All models" : "All products"}</SelectItem>
+                {modelOptions.map((product) => (
                   <SelectItem key={product.id} value={String(product.id)}>
-                    {product.name} <span className="font-mono text-muted-foreground">· {product.model_number}</span>
+                    <span className="text-emerald-800">{product.brand || "Unknown company"}</span>
+                    <span>{product.name}</span>
+                    <span className="font-mono text-muted-foreground">{product.model_number}</span>
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -160,7 +190,7 @@ export function AssistantView() {
       {agent.key === "technician" && productId === ALL_PRODUCTS && (
         <div className="flex items-start gap-2.5 rounded-xl border border-amber-300/70 bg-amber-50 px-3.5 py-3 text-[13px] leading-5 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
           <InfoIcon className="mt-0.5 size-4 shrink-0" />
-          <p><span className="font-semibold">For model-specific repairs, select the exact appliance first.</span> Part and error codes can mean different things across models.</p>
+          <p><span className="font-semibold">For error codes, choose the manufacturer and exact model first.</span> The same code can mean different things across brands and models.</p>
         </div>
       )}
       <Card className="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden border-border/80 py-0 shadow-sm">
@@ -216,7 +246,7 @@ export function AssistantView() {
                 send(question)
               }
             }}
-            placeholder="Ask a question… (Shift+Enter for a new line)"
+            placeholder={agent.key === "technician" ? "Enter an error code or describe the fault…" : "Ask a question… (Shift+Enter for a new line)"}
             aria-label="Question"
             className="max-h-40 min-h-11 resize-none rounded-xl border-border/80 bg-background px-4 py-3 text-sm shadow-none"
             disabled={pending}

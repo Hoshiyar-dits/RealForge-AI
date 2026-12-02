@@ -11,9 +11,9 @@ class ProductRepository():
     def create(self, data):
         try:
             product = Product(
-                name=data.name,
-                model_number=data.model_number,
-                brand=data.brand,
+                name=data.name.strip(),
+                model_number=data.model_number.strip(),
+                brand=(data.brand.strip() or None) if data.brand else None,
                 category=data.category,
                 description=data.description,
             )
@@ -30,6 +30,25 @@ class ProductRepository():
 
     def get_by_model_number(self, model_number: str):
         return self.db.query(Product).filter(Product.model_number == model_number, Product.deleted_at.is_(None)).first()
+
+    def get_by_company_and_model(self, brand: str, model_number: str, exclude_id: int = None):
+        company_key = (brand or "").strip().lower()
+        model_key = (model_number or "").strip().lower()
+        query = self.db.query(Product).filter(
+            func.lower(func.trim(func.coalesce(Product.brand, ""))) == company_key,
+            func.lower(func.trim(Product.model_number)) == model_key,
+            Product.deleted_at.is_(None),
+        )
+        if exclude_id is not None:
+            query = query.filter(Product.id != exclude_id)
+        return query.first()
+
+    def list_by_company(self, brand: str):
+        company_key = (brand or "").strip().lower()
+        return self.db.query(Product).filter(
+            func.lower(func.trim(func.coalesce(Product.brand, ""))) == company_key,
+            Product.deleted_at.is_(None),
+        ).order_by(Product.model_number).all()
 
     def list(self, search: str = None, model_number: str = None):
         query = self.db.query(Product).filter(Product.deleted_at.is_(None))
@@ -48,6 +67,10 @@ class ProductRepository():
         try:
             # doc_type belongs to the uploaded files, not the product
             for field, value in data.model_dump(exclude_none=True, exclude={"doc_type"}).items():
+                if field in {"model_number", "brand"} and isinstance(value, str):
+                    value = value.strip()
+                    if field == "brand" and not value:
+                        value = None
                 setattr(product, field, value)
             self.db.commit()
             self.db.refresh(product)

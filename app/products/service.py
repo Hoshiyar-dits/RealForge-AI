@@ -25,8 +25,8 @@ class ProductService():
         self.knowledge_service = knowledge_service
 
     def create_product(self, data, files: List[UploadFile], current_user, background_tasks: BackgroundTasks):
-        if self.repository.get_by_model_number(data.model_number):
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Model number already exists")
+        if self.repository.get_by_company_and_model(data.brand, data.model_number):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This model number already exists for that manufacturer")
         self.check_files(files)
 
         product = self.repository.create(data)
@@ -54,21 +54,25 @@ class ProductService():
 
     def update_product(self, product_id: int, data, files: List[UploadFile], current_user, background_tasks: BackgroundTasks):
         product = self.get_product(product_id)
-        if data.model_number and data.model_number != product.model_number:
-            if self.repository.get_by_model_number(data.model_number):
-                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Model number already exists")
+        next_model = data.model_number or product.model_number
+        next_brand = data.brand if data.brand is not None else product.brand
+        identity_changed = next_model.strip() != product.model_number.strip() or (next_brand or "").strip() != (product.brand or "").strip()
+        if identity_changed and self.repository.get_by_company_and_model(next_brand, next_model, product.id):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This model number already exists for that manufacturer")
         self.check_files(files)
 
+        catalog_changed = any(
+            getattr(data, field, None) is not None and getattr(data, field) != getattr(product, field)
+            for field in ("name", "model_number", "brand", "category", "description")
+        )
+        existing_documents = self.repository.list_documents(product.id) if catalog_changed else []
         product = self.repository.update(product, data)
 
-        # new files replace all the old documents of the product;
-        # the old ones are removed only after the new ones are saved, so a failed upload loses nothing
         if files:
-            old_documents = self.repository.list_documents(product.id)
             self.add_documents(product, files, data.doc_type, current_user, background_tasks)
-            for document in old_documents:
-                self.knowledge_service.remove_document(document.id)
-                self.repository.delete_document(document)
+        # Chunk text embeds the product identity, so refresh existing vectors when catalog details change.
+        for document in existing_documents:
+            background_tasks.add_task(ingest_in_background, document.id)
         return product
 
     def delete_product(self, product_id: int) -> MessageResponse:
@@ -77,6 +81,19 @@ class ProductService():
         self.knowledge_service.remove_product(product.id)
         self.repository.delete(product)
         return MessageResponse(message="Product deleted")
+
+    def delete_document(self, product_id: int, document_id: int) -> MessageResponse:
+        self.get_product(product_id)
+        document = self.repository.get_document_by_id(document_id)
+        if not document or document.product_id != product_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+        if document.ingest_status == "pending":
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Wait for document processing to finish before removing it")
+        # Keep the record and file intact if the vector store cannot remove its chunks.
+        self.knowledge_service.remove_document(document.id)
+        self.repository.delete_document(document)
+        remove_file(document.file_path)
+        return MessageResponse(message="Document removed")
 
     def check_files(self, files: List[UploadFile]):
         # check every file (type and size) before saving anything

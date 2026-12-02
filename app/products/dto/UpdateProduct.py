@@ -1,8 +1,9 @@
 from typing import Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 class UpdateProduct(BaseModel):
-    # sent as multipart form; files sent with it replace the product's documents
+    model_config = ConfigDict(str_strip_whitespace=True)
+    # sent as multipart form; uploaded files are added to the product's document set
     name: Optional[str] = Field(None, min_length=1, max_length=255)
     model_number: Optional[str] = Field(None, min_length=1, max_length=255)
     brand: Optional[str] = Field(None, max_length=255)

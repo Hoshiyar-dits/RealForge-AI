@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { useFetch } from "@/hooks/use-fetch"
 import { api } from "@/lib/api"
 import { formatBytes } from "@/lib/format"
 import type { DocType, Product } from "@/lib/types"
@@ -37,6 +38,8 @@ export function ProductFormDialog({
   const [files, setFiles] = useState<File[]>([])
   const [docType, setDocType] = useState<DocType>("manual")
   const [dragging, setDragging] = useState(false)
+  const { data: catalogProducts } = useFetch<Product[]>("/product")
+  const knownCompanies = [...new Set([...(catalogProducts ?? []).map((item) => item.brand?.trim()).filter((brand): brand is string => Boolean(brand)), product?.brand].filter((brand): brand is string => Boolean(brand)))].sort((a, b) => a.localeCompare(b))
   const set = (key: "name" | "model_number" | "brand" | "category" | "description") =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [key]: e.target.value }))
 
@@ -91,7 +94,7 @@ export function ProductFormDialog({
         <p className="text-sm font-medium">Drop manuals, spec sheets or repair guides</p>
         <p className="text-xs text-muted-foreground">
           {accepted.join(", ")} · up to 20 MB each · optional
-          {product && product.documents.length > 0 && " · new files replace the current documents"}
+          {product && product.documents.length > 0 && " · existing documents stay in place"}
         </p>
         <input type="file" multiple accept={accepted.join(",")} className="sr-only" onChange={(e) => pick(e.target.files)} />
       </label>
@@ -127,8 +130,9 @@ export function ProductFormDialog({
         <Field label="Model number" htmlFor="model_number">
           <Input id="model_number" required value={form.model_number} onChange={set("model_number")} placeholder="WM-100" className="font-mono" />
         </Field>
-        <Field label="Brand" htmlFor="brand">
-          <Input id="brand" value={form.brand} onChange={set("brand")} placeholder="Acme" />
+        <Field label="Manufacturer / company" htmlFor="brand">
+          <Input id="brand" list="manufacturer-options" value={form.brand} onChange={set("brand")} placeholder="LG, Samsung, Whirlpool…" />
+          <datalist id="manufacturer-options">{knownCompanies.map((company) => <option key={company} value={company} />)}</datalist>
         </Field>
         <Field label="Category" htmlFor="category">
           <Input id="category" value={form.category} onChange={set("category")} placeholder="Laundry" />

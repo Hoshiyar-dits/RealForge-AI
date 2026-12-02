@@ -1,5 +1,6 @@
 from typing import Optional
 from functools import lru_cache
+import re
 from fastapi import Depends, HTTPException, status
 from langchain.agents import create_agent
 from langchain_core.tools import tool
@@ -44,8 +45,11 @@ You help with our products only: what each product is, its features, specificati
     "technician": {
         "doc_types": None,
         "include_documents": False,
-        "prompt": """You are the technical support assistant for service-center technicians repairing refrigerators, air conditioners, washing machines and other catalog products.
+        "prompt": """You are the technical support assistant for a multi-manufacturer appliance service center.
 You help with our products, their parts, how each part and system works, diagnostics, troubleshooting and repair.
+- Always identify the manufacturer, product and exact model before interpreting an error or fault code. Treat identical codes on different manufacturers or models as unrelated unless the selected model's documents explicitly say otherwise.
+- When a model is selected, answer only from that exact model's retrieved documents. Do not transfer a code meaning, part number or repair step from another model.
+- For error-code questions, state the code, documented meaning, documented checks and documented corrective procedure. If the manual does not explain the code or safe repair, say so plainly and suggest checking official service documentation or escalating to a senior technician.
 - Give repair procedures as numbered steps. Include part numbers, tools, safety warnings and checks only when the documents state them.
 - Part codes can appear in multiple products and can mean different things. Keep each claim tied to the product/model named in its source. If the question or matching documents leave the model ambiguous, ask which product/model before giving model-specific instructions.
 - Do not infer a part's meaning from its code alone, combine procedures from different models, or invent steps. Say when the manuals do not contain enough information.""" + common_rules,
@@ -76,6 +80,24 @@ def looks_like_tool_call(answer: str) -> bool:
     text = answer.strip()
     return text.startswith("{") and text.endswith("}") and '"parameters"' in text
 
+def extract_error_codes(question: str) -> list[str]:
+    text = question.upper()
+    candidates = re.findall(r"\b(?:ERROR|FAULT)(?:\s+CODE)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{0,9})", text)
+    candidates += re.findall(r"\bCODE\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{0,9})", text)
+    candidates += re.findall(r"\b[A-Z]{1,5}[-:]?\d{1,5}[A-Z]?\b|\b\d{1,4}[-:]?[A-Z]{1,5}\b", text)
+    candidates += re.findall(r"\b(?=[A-Z0-9-]{2,10}\b)(?=[A-Z0-9-]*\d)[A-Z0-9]+(?:-[A-Z0-9]+)?\b", text)
+    candidates += re.findall(r"\bwhat\s+does\s+([A-Z]{1,3})\s+mean\b", question, re.IGNORECASE)
+    candidates += re.findall(r"\bmeaning\s+of\s+([A-Z]{1,3})\b", question, re.IGNORECASE)
+    common_words = {"A", "I", "IT", "FOR", "IS", "ON", "THE", "MEAN", "MEANS", "MEANING", "DOES", "WHAT", "THIS", "THAT", "MY", "ERROR", "FAULT", "CODE", "NOT", "CAN", "YOU", "ARE", "BUT", "AND", "OR", "WAS", "WILL", "NO", "UNKNOWN", "THERE", "FOUND"}
+    return list(dict.fromkeys(code for code in candidates if code not in common_words))
+
+def product_error_codes(question: str, product) -> list[str]:
+    model_number = re.sub(r"[^A-Z0-9]", "", product.model_number.upper())
+    return [
+        code for code in extract_error_codes(question)
+        if re.sub(r"[^A-Z0-9]", "", code.upper()) != model_number
+    ]
+
 class AssistantService():
     def __init__(self, knowledge_service: KnowledgeService = Depends(), product_repository: ProductRepository = Depends()):
         self.knowledge_service = knowledge_service
@@ -83,18 +105,70 @@ class AssistantService():
 
     def ask(self, role: str, data) -> AskResponse:
         profile = agent_profiles[role]
+        product = None
         if data.product_id:
             product = self.product_repository.get_by_id(data.product_id)
             if not product:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+        if role == "technician" and not product and (extract_error_codes(data.question) or re.search(r"\b(error|fault)\b", data.question, re.IGNORECASE)):
+            return AskResponse(
+                answer="Select the manufacturer and exact appliance model before looking up an error code. The same code can mean different things across brands and models.",
+                sources=[],
+            )
+        company_product_ids = None
+        if role == "technician" and not product and data.company is not None:
+            company_products = self.product_repository.list_by_company(data.company)
+            company_product_ids = [item.id for item in company_products]
+            if not company_product_ids:
+                return AskResponse(answer="No models are registered for this manufacturer yet. Ask an administrator to add the appliance model and its service documents.", sources=[])
 
         sources = {}
         try:
             # retrieve up front so every answer is grounded, even when the model skips its tools
-            chunks = self.knowledge_service.search(data.question, retrieval_k, profile["doc_types"], data.product_id)
+            retrieval_query = data.question
+            if role == "technician" and product:
+                # Short code strings are weak semantic queries; repeat them with manufacturer/model context.
+                codes = product_error_codes(data.question, product)
+                if codes:
+                    retrieval_query += " Exact error/fault code: " + ", ".join(dict.fromkeys(codes)) + ". Search its code meaning and troubleshooting steps."
+                retrieval_query += f" Manufacturer: {product.brand or 'Unknown'}; model: {product.model_number}; product: {product.name}."
+            elif role == "technician" and data.company is not None:
+                retrieval_query += f" Manufacturer: {data.company or 'Unknown'}."
+            chunks = self.knowledge_service.search(retrieval_query, retrieval_k, profile["doc_types"], data.product_id, company_product_ids)
+            if role == "technician" and product:
+                exact_chunks = []
+                for code in product_error_codes(data.question, product):
+                    compact_code = re.sub(r"[^A-Z0-9]", "", code.upper())
+                    variants = list(dict.fromkeys([code, compact_code, code.lower(), compact_code.lower()]))
+                    if len(compact_code) >= 3:
+                        spaced = re.sub(r"([A-Z]+)(\d+)([A-Z]*)", r"\1 \2 \3", compact_code).strip()
+                        if spaced != compact_code:
+                            variants.append(spaced)
+                    for variant in variants:
+                        exact_chunks.extend(self.knowledge_service.search_exact_code(variant, product.id, retrieval_k))
+                        if len(exact_chunks) >= retrieval_k:
+                            break
+                    if len(exact_chunks) >= retrieval_k:
+                        break
+                if exact_chunks:
+                    semantic_keys = {(chunk.metadata.get("document_id"), chunk.metadata.get("page"), chunk.page_content) for chunk in exact_chunks}
+                    chunks = exact_chunks + [
+                        chunk for chunk in chunks
+                        if (chunk.metadata.get("document_id"), chunk.metadata.get("page"), chunk.page_content) not in semantic_keys
+                    ]
+                    chunks = chunks[:retrieval_k]
             context = self.format_chunks(chunks, sources)
             messages = [{"role": m.role, "content": m.content} for m in data.history[-history_limit:]]
-            product_note = f"The question is about product id {data.product_id}.\n" if data.product_id else ""
+            product_note = ""
+            if product:
+                product_note = (
+                    "Selected appliance (use this exact identity for code lookup): "
+                    f"manufacturer={product.brand or 'Unknown'}, product={product.name}, "
+                    f"model={product.model_number}, category={product.category or 'Unknown'}.\n"
+                    "Do not use information for another manufacturer or model.\n"
+                )
+            elif role == "technician" and data.company is not None:
+                product_note = f"Selected manufacturer: {data.company or 'Unknown'}. Use documents for this manufacturer only. Ask for the exact model before giving model-specific code meanings or repair steps.\n"
             messages.append({"role": "user", "content": f"Knowledge base context:\n{context}\n\n{product_note}Question: {data.question}"})
             direct_retrieval_mode = role in {"product", "technician"}
             if direct_retrieval_mode:

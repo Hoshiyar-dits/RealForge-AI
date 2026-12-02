@@ -1,13 +1,13 @@
 "use client"
 
-import { FileTextIcon } from "lucide-react"
+import { FileTextIcon, Trash2Icon } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { DocTypeBadge, IngestStatusBadge } from "@/components/documents/document-badges"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatBytes, formatDate } from "@/lib/format"
 import type { DocumentItem } from "@/lib/types"
 
-// read-only: documents are added or replaced by editing the product
-export function DocumentsTable({ documents }: { documents: DocumentItem[] }) {
+export function DocumentsTable({ documents, canDelete = false, onDelete }: { documents: DocumentItem[]; canDelete?: boolean; onDelete?: (document: DocumentItem) => void }) {
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
       <Table>
@@ -17,6 +17,7 @@ export function DocumentsTable({ documents }: { documents: DocumentItem[] }) {
             <TableHead>Type</TableHead>
             <TableHead>Status</TableHead>
             <TableHead className="hidden lg:table-cell">Uploaded</TableHead>
+              {canDelete && <TableHead className="w-12" />}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -43,6 +44,7 @@ export function DocumentsTable({ documents }: { documents: DocumentItem[] }) {
                 {document.ingest_status === "pending" && <IngestProgress document={document} />}
               </TableCell>
               <TableCell className="hidden text-muted-foreground lg:table-cell">{formatDate(document.created_at)}</TableCell>
+              {canDelete && <TableCell className="text-right"><Button variant="ghost" size="icon" aria-label={`Remove ${document.title}`} title={document.ingest_status === "pending" ? "Wait for processing to finish" : "Remove document"} disabled={document.ingest_status === "pending"} onClick={() => onDelete?.(document)}><Trash2Icon className="size-4 text-muted-foreground hover:text-destructive" /></Button></TableCell>}
             </TableRow>
           ))}
         </TableBody>

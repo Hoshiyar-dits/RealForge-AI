@@ -1,5 +1,6 @@
 import re
 from langchain_chroma import Chroma
+from langchain_core.documents import Document as Chunk
 from app.database.config import (
     ai_provider,
     ollama_base_url,
@@ -48,14 +49,30 @@ class KnowledgeRepository():
     def delete_by_product(self, product_id: int):
         vector_store.delete(where={"product_id": product_id})
 
-    def search(self, query: str, k: int, doc_types: list = None, product_id: int = None):
-        # Chroma needs "$and" only when there are two conditions
-        if doc_types and product_id:
-            where = {"$and": [{"doc_type": {"$in": doc_types}}, {"product_id": product_id}]}
-        elif doc_types:
-            where = {"doc_type": {"$in": doc_types}}
-        elif product_id:
-            where = {"product_id": product_id}
-        else:
-            where = None
+    def search(self, query: str, k: int, doc_types: list = None, product_id: int = None, product_ids: list[int] = None):
+        filters = []
+        if doc_types:
+            filters.append({"doc_type": {"$in": doc_types}})
+        if product_id is not None:
+            filters.append({"product_id": product_id})
+        elif product_ids is not None:
+            if not product_ids:
+                return []
+            filters.append({"product_id": {"$in": product_ids}})
+        where = filters[0] if len(filters) == 1 else {"$and": filters} if filters else None
         return vector_store.similarity_search(query, k=k, filter=where)
+
+    def search_exact_code(self, code: str, product_id: int, limit: int = 5):
+        result = vector_store.get(
+            where={"product_id": product_id},
+            where_document={"$contains": code},
+            limit=limit,
+            include=["documents", "metadatas"],
+        )
+        documents = result.get("documents") or []
+        metadatas = result.get("metadatas") or []
+        return [
+            Chunk(page_content=document, metadata=metadata or {})
+            for document, metadata in zip(documents, metadatas)
+            if document
+        ]

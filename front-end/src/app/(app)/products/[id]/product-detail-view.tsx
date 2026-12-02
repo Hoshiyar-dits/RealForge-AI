@@ -18,7 +18,7 @@ import { useFetch } from "@/hooks/use-fetch"
 import { api } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
 import { formatDate } from "@/lib/format"
-import type { Product } from "@/lib/types"
+import type { DocumentItem, Product } from "@/lib/types"
 
 export function ProductDetailView() {
   const { id } = useParams<{ id: string }>()
@@ -28,6 +28,7 @@ export function ProductDetailView() {
   const { data: product, error, reload } = useFetch<Product>(allowed ? `/product/${id}` : null)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [deletingDocument, setDeletingDocument] = useState<DocumentItem | null>(null)
 
   // while a document is still being read, reload every 3 seconds to show its progress
   const reading = product?.documents.some((document) => document.ingest_status === "pending") ?? false
@@ -126,19 +127,31 @@ export function ProductDetailView() {
           </h2>
           <p className="mt-1 max-w-3xl text-[13px] leading-5 text-muted-foreground">
             Specifications, parts and repair information come from these files and are answered by the assistants.
-            {can("product.update") && " To change them, edit the product and upload new files."}
+            {can("product.update") && " Edit the product to add more files; existing manuals and guides are kept."}
           </p>
           </div>
           <Badge variant="outline" className="w-fit">{product.documents.length} {product.documents.length === 1 ? "document" : "documents"}</Badge>
         </div>
         {product.documents.length === 0 ? (
-          <EmptyState icon={FileTextIcon} title="No documents for this product" description="Edit the product to upload a manual or repair guide." />
+          <EmptyState icon={FileTextIcon} title="No documents for this model" description="Edit the product to add its manufacturer manual, service guide or repair bulletin." />
         ) : (
-          <DocumentsTable documents={product.documents} />
+          <DocumentsTable documents={product.documents} canDelete={can("product.update")} onDelete={setDeletingDocument} />
         )}
       </section>
 
       {editing && <ProductFormDialog product={product} onClose={() => setEditing(false)} onSaved={reload} />}
+      {deletingDocument && (
+        <ConfirmDialog
+          title={`Remove ${deletingDocument.title}?`}
+          description="This removes the document and its searchable passages from the assistant knowledge base."
+          onConfirm={async () => {
+            await api(`/product/${productId}/documents/${deletingDocument.id}`, { method: "DELETE" })
+            toast.success("Document removed")
+            reload()
+          }}
+          onClose={() => setDeletingDocument(null)}
+        />
+      )}
       {deleting && (
         <ConfirmDialog
           title={`Delete ${product.name}?`}
