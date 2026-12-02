@@ -1,4 +1,7 @@
 import re
+import logging
+import random
+import time
 from langchain_chroma import Chroma
 from langchain_core.documents import Document as Chunk
 from app.database.config import (
@@ -7,9 +10,13 @@ from app.database.config import (
     embedding_model,
     gemini_api_key,
     gemini_embedding_model,
+    embedding_retry_attempts,
+    embedding_retry_fallback_seconds,
     chroma_dir,
     chroma_collection,
 )
+
+logger = logging.getLogger(__name__)
 
 if ai_provider == "gemini":
     if not gemini_api_key:
@@ -41,7 +48,20 @@ vector_store = Chroma(
 
 class KnowledgeRepository():
     def add(self, chunks, ids):
-        vector_store.add_documents(chunks, ids=ids)
+        for attempt in range(embedding_retry_attempts + 1):
+            try:
+                vector_store.add_documents(chunks, ids=ids)
+                return
+            except Exception as error:
+                message = str(error)
+                rate_limited = "429" in message or "RESOURCE_EXHAUSTED" in message.upper()
+                if not rate_limited or attempt >= embedding_retry_attempts:
+                    raise
+                retry_hint = re.search(r"retry in ([0-9.]+)s", message, re.IGNORECASE)
+                delay = float(retry_hint.group(1)) if retry_hint else embedding_retry_fallback_seconds * (2 ** attempt)
+                delay += random.uniform(0, min(2.0, delay * 0.1))
+                logger.warning("Embedding quota reached; retrying after %.1fs (retry %s/%s)", delay, attempt + 1, embedding_retry_attempts)
+                time.sleep(delay)
 
     def delete_by_document(self, document_id: int):
         vector_store.delete(where={"document_id": document_id})

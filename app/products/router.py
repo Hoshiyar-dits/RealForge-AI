@@ -32,3 +32,7 @@ def delete_product(product_id: int, service: ProductService = Depends(), current
 @router.delete("/{product_id}/documents/{document_id}", response_model=MessageResponse)
 def delete_document(product_id: int, document_id: int, service: ProductService = Depends(), current_user = Depends(require_permissions("product.update"))):
     return service.delete_document(product_id, document_id)
+
+@router.post("/{product_id}/documents/{document_id}/retry", response_model=MessageResponse)
+def retry_document(product_id: int, document_id: int, background_tasks: BackgroundTasks, service: ProductService = Depends(), current_user = Depends(require_permissions("product.update"))):
+    return service.retry_document(product_id, document_id, background_tasks)

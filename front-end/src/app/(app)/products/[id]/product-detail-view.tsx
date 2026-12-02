@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useFetch } from "@/hooks/use-fetch"
-import { api } from "@/lib/api"
+import { api, getErrorMessage } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
 import { formatDate } from "@/lib/format"
 import type { DocumentItem, Product } from "@/lib/types"
@@ -64,6 +64,16 @@ export function ProductDetailView() {
   }
 
   const productId = product.id
+
+  async function retryDocument(document: DocumentItem) {
+    try {
+      await api(`/product/${productId}/documents/${document.id}/retry`, { method: "POST" })
+      toast.success("Document queued for processing")
+      reload()
+    } catch (retryError) {
+      toast.error(getErrorMessage(retryError))
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -135,7 +145,7 @@ export function ProductDetailView() {
         {product.documents.length === 0 ? (
           <EmptyState icon={FileTextIcon} title="No documents for this model" description="Edit the product to add its manufacturer manual, service guide or repair bulletin." />
         ) : (
-          <DocumentsTable documents={product.documents} canDelete={can("product.update")} onDelete={setDeletingDocument} />
+          <DocumentsTable documents={product.documents} canDelete={can("product.update")} onDelete={setDeletingDocument} onRetry={retryDocument} />
         )}
       </section>
 

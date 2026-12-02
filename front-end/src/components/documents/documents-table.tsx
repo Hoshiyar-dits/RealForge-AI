@@ -1,13 +1,13 @@
 "use client"
 
-import { FileTextIcon, Trash2Icon } from "lucide-react"
+import { FileTextIcon, RotateCwIcon, Trash2Icon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DocTypeBadge, IngestStatusBadge } from "@/components/documents/document-badges"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatBytes, formatDate } from "@/lib/format"
 import type { DocumentItem } from "@/lib/types"
 
-export function DocumentsTable({ documents, canDelete = false, onDelete }: { documents: DocumentItem[]; canDelete?: boolean; onDelete?: (document: DocumentItem) => void }) {
+export function DocumentsTable({ documents, canDelete = false, onDelete, onRetry }: { documents: DocumentItem[]; canDelete?: boolean; onDelete?: (document: DocumentItem) => void; onRetry?: (document: DocumentItem) => void }) {
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
       <Table>
@@ -44,7 +44,10 @@ export function DocumentsTable({ documents, canDelete = false, onDelete }: { doc
                 {document.ingest_status === "pending" && <IngestProgress document={document} />}
               </TableCell>
               <TableCell className="hidden text-muted-foreground lg:table-cell">{formatDate(document.created_at)}</TableCell>
-              {canDelete && <TableCell className="text-right"><Button variant="ghost" size="icon" aria-label={`Remove ${document.title}`} title={document.ingest_status === "pending" ? "Wait for processing to finish" : "Remove document"} disabled={document.ingest_status === "pending"} onClick={() => onDelete?.(document)}><Trash2Icon className="size-4 text-muted-foreground hover:text-destructive" /></Button></TableCell>}
+              {canDelete && <TableCell className="text-right"><div className="flex justify-end gap-1">
+                {document.ingest_status === "failed" && onRetry && <Button variant="ghost" size="icon" aria-label={`Retry processing ${document.title}`} title="Retry document processing" onClick={() => onRetry(document)}><RotateCwIcon className="size-4 text-amber-700" /></Button>}
+                <Button variant="ghost" size="icon" aria-label={`Remove ${document.title}`} title={document.ingest_status === "pending" ? "Wait for processing to finish" : "Remove document"} disabled={document.ingest_status === "pending"} onClick={() => onDelete?.(document)}><Trash2Icon className="size-4 text-muted-foreground hover:text-destructive" /></Button>
+              </div></TableCell>}
             </TableRow>
           ))}
         </TableBody>

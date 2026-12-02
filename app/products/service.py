@@ -95,6 +95,19 @@ class ProductService():
         remove_file(document.file_path)
         return MessageResponse(message="Document removed")
 
+    def retry_document(self, product_id: int, document_id: int, background_tasks: BackgroundTasks) -> MessageResponse:
+        self.get_product(product_id)
+        document = self.repository.get_document_by_id(document_id)
+        if not document or document.product_id != product_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+        if document.ingest_status == "pending":
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Document processing is already in progress")
+        if document.ingest_status != "failed":
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only failed documents can be retried")
+        self.repository.set_ingest_status(document, "pending")
+        background_tasks.add_task(ingest_in_background, document.id)
+        return MessageResponse(message="Document queued for processing")
+
     def check_files(self, files: List[UploadFile]):
         # check every file (type and size) before saving anything
         for file in files:

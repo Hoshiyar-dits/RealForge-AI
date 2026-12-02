@@ -128,6 +128,9 @@ class ProductRepository():
         try:
             document.ingest_status = ingest_status
             document.ingested_at = func.now() if ingest_status == "ingested" else None
+            if ingest_status == "pending":
+                document.pages_done = 0
+                document.pages_total = 0
             self.db.commit()
             self.db.refresh(document)
             return document

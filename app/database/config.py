@@ -49,6 +49,8 @@ embedding_model = os.getenv("OLLAMA_EMBEDDING_MODEL", "nomic-embed-text")
 gemini_api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
 gemini_chat_model = os.getenv("GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite")
 gemini_embedding_model = os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
+embedding_retry_attempts = int(os.getenv("EMBEDDING_RETRY_ATTEMPTS", "3"))
+embedding_retry_fallback_seconds = float(os.getenv("EMBEDDING_RETRY_FALLBACK_SECONDS", "5"))
 
 # rag
 chroma_dir = os.getenv("CHROMA_DIR", "chroma_db")
