@@ -23,6 +23,7 @@ default_permissions = {
 
 default_roles = {
     "admin": ("Full access", list(default_permissions)),
+    "dispatcher": ("Processes, schedules and tracks customer service requests", ["product.view", "service.request.manage"]),
     "technician": ("Asks about parts, how they work and repair steps", ["product.view", "assistant.product", "assistant.technician", "service.request.assigned.view", "service.request.assigned.update"]),
     "user": ("Creates products and asks about their features", ["product.view", "product.create", "assistant.product"]),
 }

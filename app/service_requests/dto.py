@@ -18,7 +18,32 @@ class AssignServiceRequest(BaseModel):
 
 
 class SetRequestStatus(BaseModel):
-    status: str = Field(pattern="^(in_progress|completed)$")
+    status: str = Field(pattern="^(scheduled|in_progress|waiting_parts|completed|cancelled)$")
+    note: str | None = Field(default=None, max_length=3000)
+
+
+class CreateFeedback(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    comment: str = Field(min_length=3, max_length=3000)
+
+
+class RequestHistoryEventResponse(BaseModel):
+    id: int
+    event_type: str
+    from_status: str | None
+    to_status: str | None
+    actor_type: str
+    actor_name: str
+    note: str | None
+    is_internal: bool
+    created_at: datetime
+
+
+class RequestTimelineResponse(BaseModel):
+    events: list[RequestHistoryEventResponse]
+    feedback_rating: int | None = None
+    feedback_comment: str | None = None
+    feedback_at: datetime | None = None
 
 
 class ServiceRequestResponse(BaseModel):
@@ -40,6 +65,9 @@ class ServiceRequestResponse(BaseModel):
     technician_name: str | None
     status: str
     created_at: datetime
+    feedback_rating: int | None = None
+    feedback_comment: str | None = None
+    feedback_at: datetime | None = None
 
 
 class StaffServiceRequestResponse(ServiceRequestResponse):
