@@ -16,11 +16,14 @@ default_permissions = {
     "user.manage": "List users and sync their roles",
     "technician.manage": "Add, update and delete technicians",
     "role.manage": "Sync the permissions of a role",
+    "service.request.manage": "View and schedule customer service requests",
+    "service.request.assigned.view": "View service requests assigned to you",
+    "service.request.assigned.update": "Update the status of assigned service requests",
 }
 
 default_roles = {
     "admin": ("Full access", list(default_permissions)),
-    "technician": ("Asks about parts, how they work and repair steps", ["product.view", "assistant.product", "assistant.technician"]),
+    "technician": ("Asks about parts, how they work and repair steps", ["product.view", "assistant.product", "assistant.technician", "service.request.assigned.view", "service.request.assigned.update"]),
     "user": ("Creates products and asks about their features", ["product.view", "product.create", "assistant.product"]),
 }
 

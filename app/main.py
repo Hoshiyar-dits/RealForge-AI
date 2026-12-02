@@ -13,14 +13,17 @@ from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.middleware import SlowAPIMiddleware
-from app.database.config import cors_origins
+from app.database.config import cors_origins, rate_limit_default, rate_limit_storage_uri
+from app.customers.router import router as customer_router
+from app.service_requests.router import router as service_request_router
 
 app = FastAPI()
 
-limiter = Limiter(
-    key_func=get_remote_address,
-    default_limits=["10/minute"]
-)
+def client_address(request: Request):
+    # In the Docker stack, Nginx overwrites X-Real-IP with the peer address.
+    return request.headers.get("x-real-ip") or get_remote_address(request)
+
+limiter = Limiter(key_func=client_address, default_limits=[rate_limit_default], storage_uri=rate_limit_storage_uri)
 
 # Register limiter
 app.state.limiter = limiter
@@ -55,6 +58,8 @@ app.include_router(auth_router)
 app.include_router(product_router)
 app.include_router(role_router)
 app.include_router(assistant_router)
+app.include_router(customer_router)
+app.include_router(service_request_router)
 
 # Forward non-API requests to the Next.js server. Keeping this last lets the API routes take precedence over the Next.js routes.
 @app.get('/')

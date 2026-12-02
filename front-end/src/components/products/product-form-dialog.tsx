@@ -17,6 +17,7 @@ import type { DocType, Product } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const accepted = [".pdf", ".txt", ".md", ".docx"]
+const applianceCategories = ["Air Conditioner", "Refrigerator", "Washing Machine", "Fan", "Air Cooler", "LCD / LED TV", "Microwave Oven", "Dishwasher", "Water Purifier", "Other"]
 
 export function ProductFormDialog({
   product,
@@ -131,11 +132,12 @@ export function ProductFormDialog({
           <Input id="model_number" required value={form.model_number} onChange={set("model_number")} placeholder="WM-100" className="font-mono" />
         </Field>
         <Field label="Manufacturer / company" htmlFor="brand">
-          <Input id="brand" list="manufacturer-options" value={form.brand} onChange={set("brand")} placeholder="LG, Samsung, Whirlpool…" />
+          <Input id="brand" list="manufacturer-options" required value={form.brand} onChange={set("brand")} placeholder="LG, Samsung, Whirlpool…" />
           <datalist id="manufacturer-options">{knownCompanies.map((company) => <option key={company} value={company} />)}</datalist>
         </Field>
         <Field label="Category" htmlFor="category">
-          <Input id="category" value={form.category} onChange={set("category")} placeholder="Laundry" />
+          <Input id="category" list="appliance-category-options" value={form.category} onChange={set("category")} placeholder="Washing Machine" />
+          <datalist id="appliance-category-options">{applianceCategories.map((category) => <option key={category} value={category} />)}</datalist>
         </Field>
       </div>
         <Field label="Description" htmlFor="description">

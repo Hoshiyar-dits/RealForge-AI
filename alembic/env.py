@@ -15,6 +15,8 @@ from app.roles.models.roles import Role  # noqa: F401
 from app.roles.models.permissions import Permission  # noqa: F401
 from app.roles.models.role_permissions import RolePermission  # noqa: F401
 from app.roles.models.user_roles import UserRole  # noqa: F401
+from app.customers.models import Customer  # noqa: F401
+from app.service_requests.models import ServiceRequest  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

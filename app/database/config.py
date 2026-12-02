@@ -12,6 +12,11 @@ cors_origins = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1
 default_role = os.getenv("DEFAULT_ROLE", "user")
 upload_dir = os.getenv("UPLOAD_DIR", "uploads")
 max_upload_mb = int(os.getenv("MAX_UPLOAD_MB", "20"))
+db_pool_size = int(os.getenv("DB_POOL_SIZE", "5"))
+db_max_overflow = int(os.getenv("DB_MAX_OVERFLOW", "5"))
+db_pool_recycle = int(os.getenv("DB_POOL_RECYCLE_SECONDS", "1800"))
+rate_limit_default = os.getenv("RATE_LIMIT_DEFAULT", "10/minute")
+rate_limit_storage_uri = os.getenv("RATE_LIMIT_STORAGE_URI")
 
 # auth
 algorithm = os.getenv("ALOGORITHM", "HS256")

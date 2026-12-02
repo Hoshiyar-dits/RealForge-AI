@@ -2,6 +2,7 @@ import logging
 import queue
 import threading
 import time
+import os
 
 logger = logging.getLogger(__name__)
 
@@ -15,6 +16,17 @@ class MailQueue:
         self._lock = threading.Lock()
 
     def enqueue(self, recipient: str, subject: str, body: str) -> None:
+        redis_url = os.getenv("MAIL_QUEUE_REDIS_URL")
+        if redis_url:
+            try:
+                from redis import Redis
+                from rq import Queue, Retry
+
+                queue = Queue("mail", connection=Redis.from_url(redis_url))
+                queue.enqueue(self._deliver_once, recipient, subject, body, retry=Retry(max=3, interval=[5, 30, 60]))
+                return
+            except Exception:
+                logger.exception("Could not enqueue email in Redis; falling back to the local mail queue")
         with self._lock:
             if self._worker is None or not self._worker.is_alive():
                 self._worker = threading.Thread(
@@ -35,25 +47,24 @@ class MailQueue:
                 self._jobs.task_done()
 
     @staticmethod
-    def _deliver(recipient: str, subject: str, body: str) -> None:
+    def _deliver_once(recipient: str, subject: str, body: str) -> None:
         # Import here to avoid a module cycle between the queue and mail service.
         from app.mail.service import MailService
 
+        MailService().send_now(recipient, subject, body)
+        logger.info("Email delivered to %s", recipient)
+
+    @staticmethod
+    def _deliver(recipient: str, subject: str, body: str) -> None:
         for attempt in range(1, 4):
             try:
-                MailService().send_now(recipient, subject, body)
-                logger.info("Email delivered to %s", recipient)
+                MailQueue._deliver_once(recipient, subject, body)
                 return
             except Exception:
                 if attempt == 3:
                     logger.exception("Email delivery failed after %s attempts for %s", attempt, recipient)
                     return
-                logger.warning(
-                    "Email delivery attempt %s failed for %s; retrying",
-                    attempt,
-                    recipient,
-                    exc_info=True,
-                )
+                logger.warning("Email delivery attempt %s failed for %s; retrying", attempt, recipient, exc_info=True)
                 time.sleep(attempt * 2)
 
 

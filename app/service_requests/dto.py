@@ -1,0 +1,46 @@
+from datetime import datetime
+from pydantic import BaseModel, Field
+
+
+class CreateServiceRequest(BaseModel):
+    product_id: int
+    service_type: str = Field(pattern="^(repair|maintenance)$")
+    description: str = Field(min_length=8, max_length=5000)
+    contact_phone: str = Field(min_length=7, max_length=40)
+    service_address: str = Field(min_length=8, max_length=2000)
+    preferred_at: datetime | None = None
+
+
+class AssignServiceRequest(BaseModel):
+    technician_id: int
+    scheduled_at: datetime
+    internal_note: str | None = Field(default=None, max_length=5000)
+
+
+class SetRequestStatus(BaseModel):
+    status: str = Field(pattern="^(in_progress|completed)$")
+
+
+class ServiceRequestResponse(BaseModel):
+    id: int
+    customer_name: str
+    customer_email: str
+    product_id: int
+    product_name: str
+    brand: str | None
+    category: str | None
+    model_number: str
+    service_type: str
+    description: str
+    contact_phone: str
+    service_address: str
+    preferred_at: datetime | None
+    scheduled_at: datetime | None
+    technician_id: int | None
+    technician_name: str | None
+    status: str
+    created_at: datetime
+
+
+class StaffServiceRequestResponse(ServiceRequestResponse):
+    internal_note: str | None = None

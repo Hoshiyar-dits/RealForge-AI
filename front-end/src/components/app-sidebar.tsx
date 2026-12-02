@@ -9,6 +9,7 @@ import {
   PackageIcon,
   ShieldCheckIcon,
   UsersIcon,
+  ClipboardListIcon,
   type LucideIcon,
 } from "lucide-react"
 import { BrandMark } from "@/components/brand"
@@ -34,6 +35,8 @@ export const assistantPermissions = ["assistant.product", "assistant.technician"
 export const navItems: NavItem[] = [
   { title: "Dashboard", href: "/dashboard", icon: LayoutDashboardIcon, group: "Workspace" },
   { title: "Products", href: "/products", icon: PackageIcon, group: "Workspace", permission: "product.view" },
+  { title: "Service requests", href: "/service-requests", icon: ClipboardListIcon, group: "Service operations", permission: "service.request.manage" },
+  { title: "Assigned jobs", href: "/assigned-jobs", icon: ClipboardListIcon, group: "Service operations", permission: "service.request.assigned.view" },
   { title: "Assistant", href: "/assistant", icon: BotIcon, group: "Workspace", permission: assistantPermissions },
   { title: "Users", href: "/users", icon: UsersIcon, group: "Administration", permission: "user.manage" },
   { title: "Roles", href: "/roles", icon: ShieldCheckIcon, group: "Administration", permission: "role.manage" },
@@ -107,4 +110,6 @@ const navIconColors: Record<string, string> = {
   Users: "text-sky-600",
   Roles: "text-rose-600",
   Permissions: "text-indigo-600",
+  "Service requests": "text-emerald-600",
+  "Assigned jobs": "text-sky-600",
 }

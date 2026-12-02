@@ -48,7 +48,7 @@ export default function LoginPage() {
       <div className="mb-2 space-y-2">
         <p className="text-[11px] font-semibold tracking-[0.15em] text-primary uppercase">Welcome back</p>
         <h1 className="text-3xl font-semibold tracking-[-0.04em]">Sign in</h1>
-        <p className="text-sm leading-6 text-muted-foreground">Use your agency account to open the service workspace.</p>
+        <p className="text-sm leading-6 text-muted-foreground">Use your staff account to open the service workspace.</p>
       </div>
 
       <Field label="Email" htmlFor="email">
@@ -76,6 +76,7 @@ export default function LoginPage() {
           Sign up
         </Link>
       </p>
+      <p className="text-center text-xs text-muted-foreground">Booking a repair? <Link href="/customer/login" className="font-semibold text-primary underline-offset-4 hover:underline">Open the customer portal</Link></p>
     </form>
   )
 }

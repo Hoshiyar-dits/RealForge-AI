@@ -18,7 +18,7 @@ export const metadata: Metadata = {
     default: "ServiceDesk",
     template: "%s · ServiceDesk",
   },
-  description: "Product and repair knowledge base with role-based AI assistants",
+  description: "Book appliance repair and maintenance, then track your service appointment",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
