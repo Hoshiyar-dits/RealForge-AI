@@ -55,7 +55,7 @@ export function AppSidebar() {
               <Link href="/dashboard">
                 <BrandMark />
                 <span className="grid gap-0.5">
-                  <span className="text-[15px] font-semibold tracking-[-0.035em]">ReelForge</span>
+                  <span className="text-[15px] font-semibold tracking-[-0.035em]">ServiceDesk</span>
                   <span className="text-[9px] font-medium tracking-[0.13em] text-sidebar-foreground/50 uppercase">AI service library</span>
                 </span>
               </Link>

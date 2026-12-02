@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "ReelForge AI",
-    template: "%s · ReelForge AI",
+    default: "ServiceDesk",
+    template: "%s · ServiceDesk",
   },
   description: "Product and repair knowledge base with role-based AI assistants",
 };

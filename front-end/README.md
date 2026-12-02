@@ -1,4 +1,4 @@
-# ReelForge AI — Front-end
+# ServiceDesk — Front-end
 
 Next.js 16 (App Router, TypeScript) + Tailwind CSS 4 + shadcn/ui (Radix, Nova preset).
 UI for the FastAPI backend in the parent folder: verified email login, a product and manual

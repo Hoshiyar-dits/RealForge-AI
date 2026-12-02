@@ -26,7 +26,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="auth-grid pointer-events-none absolute inset-0 opacity-80" />
         <div className="relative flex items-center gap-3">
           <BrandMark />
-          <div><p className="text-[14px] font-semibold tracking-[-0.02em]">ReelForge</p><p className="text-[9px] font-medium tracking-[0.15em] text-muted-foreground uppercase">Service workspace</p></div>
+          <div><p className="text-[14px] font-semibold tracking-[-0.02em]">ServiceDesk</p><p className="text-[9px] font-medium tracking-[0.15em] text-muted-foreground uppercase">Appliance service workspace</p></div>
         </div>
         <div className="relative max-w-xl space-y-8">
           <div className="space-y-4">
@@ -50,7 +50,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </div>
       </aside>
       <main className="flex min-h-svh flex-col">
-        <div className="flex items-center gap-3 px-6 pt-6 lg:hidden"><BrandMark /><div><p className="text-sm font-semibold">ReelForge</p><p className="text-[9px] font-medium tracking-[0.15em] text-muted-foreground uppercase">Service workspace</p></div></div>
+        <div className="flex items-center gap-3 px-6 pt-6 lg:hidden"><BrandMark /><div><p className="text-sm font-semibold">ServiceDesk</p><p className="text-[9px] font-medium tracking-[0.15em] text-muted-foreground uppercase">Appliance service workspace</p></div></div>
         <div className="flex flex-1 items-center justify-center px-5 py-10 sm:px-10">
           <div className="w-full max-w-[410px] rounded-2xl border border-border/80 bg-card p-6 shadow-[0_12px_40px_rgb(37_48_42_/_6%)] sm:p-9">{children}</div>
         </div>

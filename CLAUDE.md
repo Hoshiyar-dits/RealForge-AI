@@ -1,4 +1,4 @@
-# ReelForge-AI — Backend Coding Guide
+# ServiceDesk — Backend Coding Guide
 
 FastAPI + SQLAlchemy (sync) + Pydantic v2 + Alembic. Auth is email + password (JWT via PyJWT); an emailed one-time code verifies the email at sign-up.
 Run: `uvicorn app.main:app --reload`. Config comes from `.env` via `python-dotenv`.
