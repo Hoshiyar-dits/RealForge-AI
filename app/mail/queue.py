@@ -3,6 +3,9 @@ import queue
 import threading
 import time
 import os
+import json
+
+from app.database.config import aws_region, mail_sqs_queue_url
 
 logger = logging.getLogger(__name__)
 
@@ -16,6 +19,14 @@ class MailQueue:
         self._lock = threading.Lock()
 
     def enqueue(self, recipient: str, subject: str, body: str) -> None:
+        if mail_sqs_queue_url:
+            from boto3 import client
+            client("sqs", region_name=aws_region).send_message(
+                QueueUrl=mail_sqs_queue_url,
+                MessageBody=json.dumps({"recipient": recipient, "subject": subject, "body": body}),
+            )
+            return
+
         redis_url = os.getenv("MAIL_QUEUE_REDIS_URL")
         if redis_url:
             try:

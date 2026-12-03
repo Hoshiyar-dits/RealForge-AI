@@ -6,10 +6,11 @@ from app.products.dto.CreateDocument import CreateDocument
 from app.knowledge.service import KnowledgeService
 from app.knowledge.repository import KnowledgeRepository
 from app.auth.dto.MessageResponse import MessageResponse
-from app.database.config import upload_dir, max_upload_mb
+from app.database.config import max_upload_mb
+from app.storage import local_document_path, remove_document, store_document
+from app.task_queue import enqueue_document_ingest
 import logging
 import os
-import uuid
 
 allowed_extensions = {".pdf", ".txt", ".md", ".docx"}
 
@@ -73,7 +74,7 @@ class ProductService():
         # Chunk text embeds the product identity, so refresh existing vectors when catalog details change.
         for document in existing_documents:
             self.repository.set_ingest_status(document, "pending")
-            background_tasks.add_task(ingest_in_background, document.id)
+            self.queue_ingest(document.id, background_tasks)
         return product
 
     def delete_product(self, product_id: int) -> MessageResponse:
@@ -106,7 +107,7 @@ class ProductService():
         if document.ingest_status != "failed":
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only failed documents can be retried")
         self.repository.set_ingest_status(document, "pending")
-        background_tasks.add_task(ingest_in_background, document.id)
+        self.queue_ingest(document.id, background_tasks)
         return MessageResponse(message="Document queued for processing")
 
     def check_files(self, files: List[UploadFile]):
@@ -121,13 +122,13 @@ class ProductService():
             title = os.path.splitext(file.filename or "")[0] or "Product document"
             data = CreateDocument(title=title[:255], doc_type=doc_type)
             extension, content = self.read_upload(file)
-            file_path = self.store_file(extension, content)
+            file_path = self.store_file(extension, content, file.content_type)
             try:
                 document = self.repository.create_document(product.id, data, file.filename, file_path, file.content_type, len(content), current_user.id)
             except Exception:
                 remove_file(file_path)
                 raise
-            background_tasks.add_task(ingest_in_background, document.id)
+            self.queue_ingest(document.id, background_tasks)
 
     def read_upload(self, file: UploadFile):
         extension = os.path.splitext(file.filename or "")[1].lower()
@@ -146,17 +147,17 @@ class ProductService():
             )
         return extension, content
 
-    def store_file(self, extension: str, content: bytes) -> str:
-        file_path = os.path.join(upload_dir, f"{uuid.uuid4().hex}{extension}")
+    def store_file(self, extension: str, content: bytes, content_type: str | None = None) -> str:
         try:
-            os.makedirs(upload_dir, exist_ok=True)
-            with open(file_path, "wb") as f:
-                f.write(content)
-        except OSError:
-            logger.exception("Saving upload to %s failed", file_path)
-            remove_file(file_path)
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Could not save the uploaded file")
-        return file_path
+            return store_document(extension, content, content_type)
+        except Exception as error:
+            logger.exception("Saving uploaded file failed")
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Could not save the uploaded file") from error
+
+    @staticmethod
+    def queue_ingest(document_id: int, background_tasks: BackgroundTasks) -> None:
+        if not enqueue_document_ingest(document_id):
+            background_tasks.add_task(ingest_in_background, document_id)
 
     def ingest(self, document_id: int):
         document = self.repository.get_document_by_id(document_id)
@@ -178,7 +179,8 @@ class ProductService():
 
         # a failed ingest is recorded on the document; upload the files again via product update to retry
         try:
-            self.knowledge_service.ingest_document(document, product, on_page, on_chunks)
+            with local_document_path(document.file_path) as local_path:
+                self.knowledge_service.ingest_document(document, product, on_page, on_chunks, file_path=local_path)
         except Exception:
             logger.exception("Ingest failed for document %s", document.id)
             self.repository.set_ingest_status(document, "failed")
@@ -188,9 +190,9 @@ class ProductService():
 def remove_file(file_path: str):
     # cleanup must not hide the error that triggered it
     try:
-        os.remove(file_path)
-    except OSError:
-        pass
+        remove_document(file_path)
+    except Exception:
+        logger.warning("Could not remove uploaded file %s", file_path, exc_info=True)
 
 def ingest_in_background(document_id: int):
     # runs after the response is sent, so it opens its own session; "with" closes it even on errors

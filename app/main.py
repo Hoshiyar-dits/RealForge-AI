@@ -1,4 +1,5 @@
 import logging
+import os
 from fastapi import FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -17,7 +18,7 @@ from app.database.config import cors_origins, rate_limit_default, rate_limit_sto
 from app.customers.router import router as customer_router
 from app.service_requests.router import router as service_request_router
 
-app = FastAPI()
+app = FastAPI(root_path=os.getenv("API_ROOT_PATH", ""))
 
 def client_address(request: Request):
     # In the Docker stack, Nginx overwrites X-Real-IP with the peer address.

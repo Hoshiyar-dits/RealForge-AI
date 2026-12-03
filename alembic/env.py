@@ -21,7 +21,12 @@ from app.service_requests.models import ServiceRequest, ServiceRequestEvent  # n
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
-config.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
+database_url = (
+    db_url.render_as_string(hide_password=False)
+    if hasattr(db_url, "render_as_string")
+    else db_url
+)
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

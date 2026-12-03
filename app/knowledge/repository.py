@@ -17,6 +17,9 @@ from app.database.config import (
     embedding_tokens_per_minute,
     chroma_dir,
     chroma_collection,
+    chroma_host,
+    chroma_port,
+    chroma_ssl,
 )
 
 logger = logging.getLogger(__name__)
@@ -44,13 +47,23 @@ else:
     # Keep using the existing default Ollama collection and its stored vectors.
     active_collection = chroma_collection
 
-# created once when the app starts and shared by every request
-vector_store = Chroma(
-    collection_name=active_collection,
-    embedding_function=embedding_function,
-    persist_directory=chroma_dir,
-    collection_metadata={"hnsw:space": "cosine"},
-)
+# ECS tasks connect to one persistent Chroma service. Local development keeps embedded Chroma.
+if chroma_host:
+    import chromadb
+    chroma_client = chromadb.HttpClient(host=chroma_host, port=chroma_port, ssl=chroma_ssl)
+    vector_store = Chroma(
+        client=chroma_client,
+        collection_name=active_collection,
+        embedding_function=embedding_function,
+        collection_metadata={"hnsw:space": "cosine"},
+    )
+else:
+    vector_store = Chroma(
+        collection_name=active_collection,
+        embedding_function=embedding_function,
+        persist_directory=chroma_dir,
+        collection_metadata={"hnsw:space": "cosine"},
+    )
 
 class KnowledgeRepository():
     def add(self, chunks, ids, estimated_tokens: int = None):

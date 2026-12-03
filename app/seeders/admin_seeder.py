@@ -1,3 +1,5 @@
+import os
+
 from app.database.database import localSession
 from app.roles.repository import RoleRepository
 from app.seeders.roles_seeder import seed as seed_roles
@@ -9,8 +11,8 @@ from app.users.service import hash_password
 # Seeds roles first so the "admin" role exists.
 # Run: python -m app.seeders.admin_seeder
 
-admin_email = "admin@gmail.com"
-admin_password = "Admin@12345"
+admin_email = os.getenv("ADMIN_EMAIL", "admin@gmail.com")
+admin_password = os.getenv("ADMIN_PASSWORD", "Admin@12345")
 admin_first_name = "Admin"
 admin_last_name = "User"
 

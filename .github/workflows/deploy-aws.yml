@@ -1,0 +1,126 @@
+name: Deploy to AWS ECS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: servicedesk-production-deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  APP_NAME: servicedesk
+  APP_ENVIRONMENT: production
+  ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+  ECS_CAPACITY_PROVIDER: ${{ vars.ECS_CAPACITY_PROVIDER }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+
+      - name: Build and push API and worker image
+        env:
+          REPOSITORY: ${{ vars.ECR_API_REPOSITORY }}
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          docker build -f Dockerfile.api -t "$REGISTRY/$REPOSITORY:$GITHUB_SHA" .
+          docker push "$REGISTRY/$REPOSITORY:$GITHUB_SHA"
+
+      - name: Build and push frontend image
+        env:
+          REPOSITORY: ${{ vars.ECR_FRONTEND_REPOSITORY }}
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          docker build -f front-end/Dockerfile --build-arg NEXT_PUBLIC_API_URL=/api \
+            -t "$REGISTRY/$REPOSITORY:$GITHUB_SHA" front-end
+          docker push "$REGISTRY/$REPOSITORY:$GITHUB_SHA"
+
+      - name: Register task definitions
+        env:
+          API_REPOSITORY: ${{ vars.ECR_API_REPOSITORY }}
+          FRONTEND_REPOSITORY: ${{ vars.ECR_FRONTEND_REPOSITORY }}
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+          register_image() {
+            family="$1" container="$2" image="$3"
+            aws ecs describe-task-definition --task-definition "$family" \
+              --query taskDefinition --output json > "/tmp/$family.json"
+            jq --arg container "$container" --arg image "$image" '
+              del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
+                  .compatibilities, .registeredAt, .registeredBy, .tags)
+              | .containerDefinitions |= map(if .name == $container then .image = $image else . end)
+            ' "/tmp/$family.json" > "/tmp/$family-register.json"
+            aws ecs register-task-definition --cli-input-json "file:///tmp/$family-register.json" \
+              --query taskDefinition.taskDefinitionArn --output text
+          }
+          echo "API_TASK_DEFINITION=$(register_image "$APP_NAME-$APP_ENVIRONMENT-api" api "$REGISTRY/$API_REPOSITORY:$GITHUB_SHA")" >> "$GITHUB_ENV"
+          echo "FRONTEND_TASK_DEFINITION=$(register_image "$APP_NAME-$APP_ENVIRONMENT-frontend" frontend "$REGISTRY/$FRONTEND_REPOSITORY:$GITHUB_SHA")" >> "$GITHUB_ENV"
+          echo "MAIL_TASK_DEFINITION=$(register_image "$APP_NAME-$APP_ENVIRONMENT-mail-worker" worker "$REGISTRY/$API_REPOSITORY:$GITHUB_SHA")" >> "$GITHUB_ENV"
+          echo "DOCUMENT_TASK_DEFINITION=$(register_image "$APP_NAME-$APP_ENVIRONMENT-document-worker" worker "$REGISTRY/$API_REPOSITORY:$GITHUB_SHA")" >> "$GITHUB_ENV"
+
+      - name: Run database migrations
+        env:
+          PRIVATE_SUBNETS: ${{ vars.ECS_PRIVATE_SUBNETS }}
+          TASK_SECURITY_GROUP: ${{ vars.ECS_TASK_SECURITY_GROUP }}
+        run: |
+          set -euo pipefail
+          NETWORK_CONFIG=$(jq -cn --arg subnets "$PRIVATE_SUBNETS" --arg sg "$TASK_SECURITY_GROUP" \
+            '{awsvpcConfiguration:{subnets:($subnets|split(",")),securityGroups:[$sg],assignPublicIp:"DISABLED"}}')
+          TASK_ARN=$(aws ecs run-task --cluster "$ECS_CLUSTER" --capacity-provider-strategy "capacityProvider=$ECS_CAPACITY_PROVIDER,weight=1,base=0" \
+            --task-definition "$API_TASK_DEFINITION" --network-configuration "$NETWORK_CONFIG" \
+            --overrides '{"containerOverrides":[{"name":"api","command":["alembic","upgrade","head"]}]}' \
+            --query 'tasks[0].taskArn' --output text)
+          aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN"
+          EXIT_CODE=$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" \
+            --query 'tasks[0].containers[?name==`api`].exitCode | [0]' --output text)
+          if [ "$EXIT_CODE" != "0" ]; then
+            aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" --output table
+            exit 1
+          fi
+
+      - name: Seed roles and initial admin
+        env:
+          PRIVATE_SUBNETS: ${{ vars.ECS_PRIVATE_SUBNETS }}
+          TASK_SECURITY_GROUP: ${{ vars.ECS_TASK_SECURITY_GROUP }}
+        run: |
+          set -euo pipefail
+          NETWORK_CONFIG=$(jq -cn --arg subnets "$PRIVATE_SUBNETS" --arg sg "$TASK_SECURITY_GROUP" \
+            '{awsvpcConfiguration:{subnets:($subnets|split(",")),securityGroups:[$sg],assignPublicIp:"DISABLED"}}')
+          TASK_ARN=$(aws ecs run-task --cluster "$ECS_CLUSTER" --capacity-provider-strategy "capacityProvider=$ECS_CAPACITY_PROVIDER,weight=1,base=0" \
+            --task-definition "$API_TASK_DEFINITION" --network-configuration "$NETWORK_CONFIG" \
+            --overrides '{"containerOverrides":[{"name":"api","command":["python","-m","app.seeders"]}]}' \
+            --query 'tasks[0].taskArn' --output text)
+          aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN"
+          EXIT_CODE=$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" \
+            --query 'tasks[0].containers[?name==`api`].exitCode | [0]' --output text)
+          if [ "$EXIT_CODE" != "0" ]; then
+            aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" --output table
+            exit 1
+          fi
+
+      - name: Deploy ECS services
+        run: |
+          set -euo pipefail
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service api --task-definition "$API_TASK_DEFINITION" >/dev/null
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service frontend --task-definition "$FRONTEND_TASK_DEFINITION" >/dev/null
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service mail-worker --task-definition "$MAIL_TASK_DEFINITION" >/dev/null
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service document-worker --task-definition "$DOCUMENT_TASK_DEFINITION" >/dev/null
+          aws ecs wait services-stable --cluster "$ECS_CLUSTER" \
+            --services api frontend mail-worker document-worker

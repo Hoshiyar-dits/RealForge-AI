@@ -42,8 +42,8 @@ class KnowledgeService():
         image = convert_from_path(file_path, dpi=ocr_dpi, first_page=page_number, last_page=page_number)[0]
         return pytesseract.image_to_string(image)
 
-    def ingest_document(self, document, product, on_page=None, on_chunks=None):
-        chunks = text_splitter.split_documents(self.load(document.file_path, on_page))
+    def ingest_document(self, document, product, on_page=None, on_chunks=None, file_path: str | None = None):
+        chunks = text_splitter.split_documents(self.load(file_path or document.file_path, on_page))
 
         prepared = []
         for chunk in chunks:

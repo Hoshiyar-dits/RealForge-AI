@@ -5,12 +5,33 @@ load_dotenv()
 
 # database
 db_url = os.getenv("DATABASE_URL")
+if not db_url and os.getenv("DB_HOST"):
+    from sqlalchemy import URL
+    db_url = URL.create(
+        "mysql+pymysql",
+        username=os.getenv("DB_USER", "servicedesk"),
+        password=os.getenv("DB_PASSWORD"),
+        host=os.environ["DB_HOST"],
+        port=int(os.getenv("DB_PORT", "3306")),
+        database=os.getenv("DB_NAME", "servicedesk"),
+    )
 
 # app
 # front-end addresses allowed to call this API from the browser, comma separated
 cors_origins = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
 default_role = os.getenv("DEFAULT_ROLE", "user")
 upload_dir = os.getenv("UPLOAD_DIR", "uploads")
+storage_backend = os.getenv("STORAGE_BACKEND", "local").strip().lower()
+if storage_backend not in {"local", "s3"}:
+    raise ValueError("STORAGE_BACKEND must be 'local' or 's3'")
+s3_bucket = os.getenv("S3_BUCKET")
+aws_region = os.getenv("AWS_REGION", os.getenv("AWS_DEFAULT_REGION", "us-east-1"))
+chroma_host = os.getenv("CHROMA_HOST")
+chroma_port = int(os.getenv("CHROMA_PORT", "8000"))
+chroma_ssl = os.getenv("CHROMA_SSL", "false").strip().lower() in {"1", "true", "yes"}
+api_root_path = os.getenv("API_ROOT_PATH", "")
+mail_sqs_queue_url = os.getenv("SQS_MAIL_QUEUE_URL")
+document_sqs_queue_url = os.getenv("SQS_DOCUMENT_QUEUE_URL")
 max_upload_mb = int(os.getenv("MAX_UPLOAD_MB", "20"))
 db_pool_size = int(os.getenv("DB_POOL_SIZE", "5"))
 db_max_overflow = int(os.getenv("DB_MAX_OVERFLOW", "5"))

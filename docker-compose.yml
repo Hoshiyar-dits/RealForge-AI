@@ -57,9 +57,23 @@ services:
     command: ["rq", "worker", "--url", "redis://redis:6379/1", "mail"]
     env_file: .env
     environment:
-      DATABASE_URL: postgresql+psycopg2://servicedesk:${POSTGRES_PASSWORD:-servicedesk-dev-only}@db:5432/servicedesk
+      DATABASE_URL: mysql+pymysql://servicedesk:${MYSQL_PASSWORD:-servicedesk-dev-only}@db:3306/servicedesk
       MAIL_QUEUE_REDIS_URL: redis://redis:6379/1
     depends_on:
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+  document-worker:
+    build: { context: ., dockerfile: Dockerfile.api }
+    command: ["rq", "worker", "--url", "redis://redis:6379/1", "documents"]
+    env_file: .env
+    environment:
+      DATABASE_URL: mysql+pymysql://servicedesk:${MYSQL_PASSWORD:-servicedesk-dev-only}@db:3306/servicedesk
+      MAIL_QUEUE_REDIS_URL: redis://redis:6379/1
+      UPLOAD_DIR: /srv/uploads
+      CHROMA_DIR: /srv/chroma_db
+    volumes: ["uploads_data:/srv/uploads", "chroma_data:/srv/chroma_db"]
+    depends_on:
+      db: { condition: service_healthy }
       redis: { condition: service_healthy }
     restart: unless-stopped
   frontend:
