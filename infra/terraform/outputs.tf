@@ -56,7 +56,7 @@ output "database_secret_arn" {
 }
 
 output "uploads_bucket" {
-  value = aws_s3_bucket.uploads.bucket
+  value = var.uploads_bucket_name
 }
 
 output "mail_queue_url" {

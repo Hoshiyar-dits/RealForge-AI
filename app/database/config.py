@@ -26,6 +26,8 @@ if storage_backend not in {"local", "s3"}:
     raise ValueError("STORAGE_BACKEND must be 'local' or 's3'")
 s3_bucket = os.getenv("S3_BUCKET")
 aws_region = os.getenv("AWS_REGION", os.getenv("AWS_DEFAULT_REGION", "us-east-1"))
+if storage_backend == "s3" and not s3_bucket:
+    raise ValueError("S3_BUCKET must be set when STORAGE_BACKEND=s3")
 chroma_host = os.getenv("CHROMA_HOST")
 chroma_port = int(os.getenv("CHROMA_PORT", "8000"))
 chroma_ssl = os.getenv("CHROMA_SSL", "false").strip().lower() in {"1", "true", "yes"}

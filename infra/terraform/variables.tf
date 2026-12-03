@@ -18,6 +18,12 @@ variable "vpc_cidr" {
   default = "10.40.0.0/16"
 }
 
+variable "uploads_bucket_name" {
+  type        = string
+  default     = "system-scale"
+  description = "Name of the existing private S3 bucket used for uploaded product documents."
+}
+
 variable "domain_name" {
   type    = string
   default = ""

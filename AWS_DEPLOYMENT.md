@@ -53,7 +53,7 @@ app_secret_arn = "arn:aws:secretsmanager:ap-south-1:ACCOUNT_ID:secret:servicedes
 # route53_zone_id = "Z..."
 ```
 
-First apply the base resources with `create_services = false`. This creates the VPC, RDS, S3, SQS, ECR, IAM, ALB, and task definitions without starting tasks. Build and push bootstrap images to the ECR repository URLs in Terraform outputs, tagged `bootstrap`:
+The existing upload bucket is `system-scale` by default (`uploads_bucket_name` can override it). Terraform will apply public-access blocking, versioning, and server-side encryption to this existing bucket; it does not create a second upload bucket. First apply the base resources with `create_services = false`. This creates the VPC, RDS, SQS, ECR, IAM, ALB, and task definitions without starting application tasks. Build and push bootstrap images to the ECR repository URLs in Terraform outputs, tagged `bootstrap`:
 
 ```sh
 aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin ACCOUNT_ID.dkr.ecr.ap-south-1.amazonaws.com
@@ -74,3 +74,13 @@ The AWS stack starts with an empty RDS database, S3 bucket, and Chroma collectio
 ## Local development
 
 Keep using `docker compose up --build` for the local MySQL/Redis/API/frontend stack. Local file storage and the current local vector store remain the default unless S3/SQS settings are provided. The Compose file runs separate Redis-backed mail and document workers.
+
+To save local uploads in your existing bucket, add these settings to the ignored root `.env` file:
+
+```dotenv
+STORAGE_BACKEND=s3
+S3_BUCKET=system-scale
+AWS_REGION=ap-south-1
+```
+
+The API process also needs AWS credentials with `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject` access to that bucket's `product-documents/*` key prefix. On ECS, use its task role. When running the API directly on your machine, use an AWS CLI profile or another AWS SDK credential provider; do not commit credentials. For Docker Compose, set `AWS_CREDENTIALS_DIR` to the directory containing your local AWS `credentials` and `config` files, then start with `docker compose -f docker-compose.yml -f docker-compose.s3.yml up --build`. The overlay mounts the AWS config read-only into only the API and document worker. Once enabled, new manuals are saved as S3 objects and their `s3://bucket/key` locations are stored in the database; ingestion downloads them temporarily, and deleting a document removes its S3 object.

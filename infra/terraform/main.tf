@@ -1,4 +1,3 @@
-data "aws_caller_identity" "current" {}
 data "aws_availability_zones" "available" { state = "available" }
 data "aws_ssm_parameter" "ecs_ami" {
   name = "/aws/service/ecs/optimized-ami/amazon-linux-2023/recommended/image_id"
@@ -16,7 +15,7 @@ locals {
     { name = "DB_PORT", value = "3306" },
     { name = "DB_NAME", value = "servicedesk" },
     { name = "STORAGE_BACKEND", value = "s3" },
-    { name = "S3_BUCKET", value = aws_s3_bucket.uploads.bucket },
+    { name = "S3_BUCKET", value = var.uploads_bucket_name },
     { name = "SQS_MAIL_QUEUE_URL", value = aws_sqs_queue.mail.url },
     { name = "SQS_DOCUMENT_QUEUE_URL", value = aws_sqs_queue.documents.url },
     { name = "RATE_LIMIT_STORAGE_URI", value = "rediss://${aws_elasticache_replication_group.redis.primary_endpoint_address}:6379/2" },
@@ -184,22 +183,21 @@ resource "aws_security_group" "efs" {
   }
 }
 
-resource "aws_s3_bucket" "uploads" { bucket = "${local.name}-${data.aws_caller_identity.current.account_id}-${var.aws_region}-uploads" }
 resource "aws_s3_bucket_public_access_block" "uploads" {
-  bucket                  = aws_s3_bucket.uploads.id
+  bucket                  = var.uploads_bucket_name
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
   restrict_public_buckets = true
 }
 resource "aws_s3_bucket_versioning" "uploads" {
-  bucket = aws_s3_bucket.uploads.id
+  bucket = var.uploads_bucket_name
   versioning_configuration {
     status = "Enabled"
   }
 }
 resource "aws_s3_bucket_server_side_encryption_configuration" "uploads" {
-  bucket = aws_s3_bucket.uploads.id
+  bucket = var.uploads_bucket_name
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "AES256"
@@ -486,7 +484,7 @@ resource "aws_iam_role" "task" {
 resource "aws_iam_role_policy" "application_access" {
   role = aws_iam_role.task.id
   policy = jsonencode({ Version = "2012-10-17", Statement = [
-    { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource = "${aws_s3_bucket.uploads.arn}/*" },
+    { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource = "arn:aws:s3:::${var.uploads_bucket_name}/product-documents/*" },
     { Effect = "Allow", Action = ["sqs:SendMessage"], Resource = [aws_sqs_queue.mail.arn, aws_sqs_queue.documents.arn] },
     { Effect = "Allow", Action = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"], Resource = [aws_sqs_queue.mail.arn, aws_sqs_queue.documents.arn] },
   ] })
